@@ -1,0 +1,4 @@
+interface:
+  display_name: "安装任务岛"
+  short_description: "在 Mac 上从源码构建任务岛、检查安装并引导首次试跑和手机配置"
+  default_prompt: "用 $task-island-install 帮我在这台 Mac 从源码构建和安装任务岛，保留已有设置。"

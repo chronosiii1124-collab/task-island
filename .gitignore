@@ -1,0 +1,12 @@
+.build/
+*.app/
+*.dmg
+*.cdr
+*.sqlite*
+*.log
+*.jsonl
+*.mov
+*.mp4
+.env*
+.DS_Store
+__pycache__/

@@ -1,0 +1,403 @@
+// Copyright (C) 2026 LWQ
+// SPDX-License-Identifier: GPL-3.0-only
+import SwiftUI
+import AppKit
+import ApplicationServices
+import UniformTypeIdentifiers
+
+private typealias ViewState<Value> = SwiftUI.State<Value>
+struct AddWatch:View {
+    @ObservedObject var store:Store
+    @ViewState private var type=1
+    @ViewState private var program=""
+    @ViewState private var name=""
+    @ViewState private var issue=""
+    @ViewState private var candidate:URL?
+    @ViewState private var editing:Watch?
+    func pickRoot(){
+        let panel=NSOpenPanel()
+        panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.directoryURL=store.workspace
+        panel.message="只选测试项目的工作目录。切换后将暂停已启用的软件。"
+        if panel.runModal() == .OK,let folder=panel.url {
+            guard Store.validWorkspace(folder) else {issue="请选择具体的项目目录，避免使用整个用户目录。";return}
+            candidate=folder
+        }
+    }
+    var clean:String { String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60)) }
+    var remaining:[Watch] {
+        store.watches.filter{$0.kind != .program}
+    }
+    func checkButton(_ name:String)->some View {
+        Button(store.probes[name] == nil ? "自检" : "重测"){store.check(name)}
+            .buttonStyle(.plain).foregroundStyle(accent).fixedSize().help("在这个软件里发一条消息，观察真实任务")
+    }
+    @ViewBuilder func checkLine(_ name:String)->some View {
+        if !store.accessOK && store.watches.contains(where:{$0.enabled && $0.usesControls && $0.name==name}) {
+            EmptyView()
+        } else if let probe=store.probes[name] {
+            HStack(alignment:.center,spacing:7) {
+                Image(systemName:probe.outcome == .done && probe.sawRunning ? "checkmark.circle.fill" : "waveform.path.ecg")
+                    .foregroundStyle(probe.outcome == .done && probe.sawRunning ? Color.mint : accent)
+                Text(probe.summary(at:store.now)).font(.system(size:11,weight:.medium)).monospacedDigit()
+                    .fixedSize(horizontal:false,vertical:true)
+                Spacer(minLength:0)
+                Button{store.endCheck(name)}label:{Image(systemName:"xmark")}.buttonStyle(.plain).foregroundStyle(sub).help("关闭自检结果")
+            }.padding(8).background(accent.opacity(0.09),in:RoundedRectangle(cornerRadius:9))
+        }
+    }
+    func selectFolder(_ app:AIProgram) {
+        let dialog=NSOpenPanel()
+        dialog.canChooseFiles=false
+        dialog.canChooseDirectories=true
+        dialog.canCreateDirectories=false
+        dialog.directoryURL=store.workspace
+        dialog.message="选择 "+app.name+" 实际打开的项目目录。其他软件保持不变。"
+        dialog.prompt="使用并自检"
+        if dialog.runModal() == .OK,let folder=dialog.url {
+            guard Store.validWorkspace(folder) else {issue="请选择一个具体项目目录。";return}
+            issue="";store.useDirectory(folder,for:app)
+        }
+    }
+    func aiRow(_ app:AIProgram)->some View {
+        let source=store.sources(for:app).first(where:{$0.enabled})
+        let on=source != nil
+        let state=source.flatMap{store.programStates[$0.id]} ?? (on ? "正在连接…" : "未启用")
+        let group=ProgramGroup(name:app.name,jobs:[],state:state,bundle:app.rawValue)
+        return VStack(alignment:.leading,spacing:5) {
+            HStack(spacing:8) {
+                ProgramIcon(group:group).scaleEffect(1.35).frame(width:28)
+                VStack(alignment:.leading,spacing:4) {
+                    Text(app == .antigravity ? "Antigravity · 反重力" : app.name).fontWeight(.semibold)
+                    if let path=source?.workFolder, source?.usesControls != true {
+                        Text("目录 · "+URL(fileURLWithPath:path).lastPathComponent).lineLimit(1).font(.caption).help(path)
+                    }
+                    Text(state).font(.system(size:11)).foregroundStyle(state.contains("不可读") ? amber : sub)
+                        .fixedSize(horizontal:false,vertical:true)
+                    if app == .dsh && on && !store.accessOK {
+                        Text("仅能打开窗口，定位对话需授权。").hint().foregroundStyle(amber)
+                    }
+                }
+                Spacer(minLength:0)
+                if on {checkButton(app.name)}
+                if let source=source {
+                    if app != .codex && !source.usesControls {
+                        Menu {
+                            Button("选择 "+app.name+" 项目目录…"){selectFolder(app)}
+                            if source.workFolder != nil {
+                                Button("恢复使用公共工作区"){store.useDirectory(nil,for:app)}
+                            }
+                        }label:{Image(systemName:"folder")}.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                            .fixedSize().foregroundStyle(accent).help("只更改这款 AI 的项目目录")
+                    }
+                    Button{editing=source}label:{Image(systemName:"slider.horizontal.3")}.buttonStyle(.plain).foregroundStyle(accent).help("识别方式与按钮校准")
+                }
+                Toggle("跟进"+app.name,isOn:Binding(get:{on},set:{store.setFollow(app,enabled:$0)}))
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!store.readyForAI)
+            }
+            if app == .codex,let source,!source.usesControls {
+                Toggle("包含工作区子目录",isOn:Binding(get:{source.includeNestedThreads==true},set:{value in
+                    for i in store.watches.indices where AIProgram.identify(store.watches[i].bundleID) == .codex {
+                        store.watches[i].includeNestedThreads=value
+                    }
+                    store.changed()
+                })).controlSize(.small).font(.caption).padding(.leading,36)
+            }
+        }.padding(.vertical,5)
+    }
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:10) {
+                VStack(alignment:.leading,spacing:9) {
+                    Picker("来源",selection:$type){
+                        Text("AI 软件").tag(1);Text("手动").tag(2)
+                    }.pickerStyle(.segmented).labelsHidden()
+                    if type==1 {
+                        HStack(spacing:8) {
+                            Image(systemName:"folder").foregroundStyle(accent)
+                            Text(store.readyForAI ? store.workspace.lastPathComponent : "先选择测试项目文件夹")
+                                .lineLimit(1).help(store.readyForAI ? store.workspace.path : "请选择 AI 打开的目录")
+                            Spacer(minLength:0)
+                            Button(store.readyForAI ? "更换目录…" : "选择目录…",action:pickRoot)
+                                .buttonStyle(Primary()).fixedSize()
+                        }
+                        Text("开启后将在本机读取会话记录，再按目录筛选。记录可能含正文，DeepSeek 也会先打开其他项目的近期记录。请使用测试数据。").hint()
+                        if !store.accessOK && store.watches.contains(where:{$0.enabled && ($0.usesControls || $0.supplementsControls || AIProgram.identify($0.bundleID) == .dsh || AIProgram.identify($0.bundleID) == .antigravity)}) {accessButton}
+                        ForEach(AIProgram.allCases,id:\.rawValue) { app in
+                            if app != .antigravity {Divider()}
+                            aiRow(app)
+                            checkLine(app.name)
+                        }
+                        Divider()
+                        HStack {
+                            Text("想先看看提醒效果？").hint()
+                            Spacer()
+                            Button("试跑 30 秒"){store.demo()}.controlSize(.small)
+                        }
+                        Text("先试跑无需连接 AI 或手机。开启软件后，在所选目录新建任务即可自检。").hint()
+                    } else if type==2 {
+                        Picker("所属软件",selection:$program) {
+                            Text("独立任务").tag("")
+                            ForEach(store.programs.filter{$0.name != "手动" && $0.name != "体验"}){g in
+                                Text(g.name).tag(g.name)
+                            }
+                        }
+                        TextField("输入任务名称",text:$name).textFieldStyle(.roundedBorder)
+                        Text("从现在开始计时。在任务右侧的菜单里更新进度或标记结果。").hint()
+                        Button("新建任务"){if !clean.isEmpty {store.add(Watch(kind:.manual,name:clean,app:program.isEmpty ? nil : program))}}.buttonStyle(Primary()).disabled(clean.isEmpty)
+                    }
+                    if !issue.isEmpty {Text(issue).font(.caption).foregroundStyle(amber)}
+                }.card(14)
+                if !remaining.isEmpty {
+                    Text("手动与体验任务 · \(remaining.count)").font(.system(size:13,weight:.semibold)).padding(.top,5)
+                }
+                ForEach(remaining) { w in
+                    HStack(spacing:9) {
+                        VStack(alignment:.leading,spacing:4){
+                            Text(w.name).fontWeight(.medium).help(w.name).lineLimit(1)
+                            Text(w.enabled ? store.programStates[w.id] ?? w.detail : "已暂停").hint()
+                        }
+                        Spacer()
+                        if w.kind == .manual && w.phase == .done {
+                            Button("继续任务") {
+                                store.adjust(w.id,phase:.running)
+                                store.selectSoftware("");store.folded.remove(w.app ?? "手动");store.tab=0
+                            }.buttonStyle(.plain).foregroundStyle(accent)
+                        }
+                        Button{ store.remove(w.id) } label:{Image(systemName:"minus.circle").foregroundStyle(sub)}
+                            .buttonStyle(.plain).help("停止跟进，不影响原任务")
+                    }.card()
+                }
+                if !remaining.isEmpty {Text("移除只会停止跟进，不会关闭软件或删除项目。").hint()}
+            }.padding(.horizontal,11).padding(.bottom,12)
+        }.onAppear{type=store.addMode;program=store.presetProgram}.onChange(of:type){_,_ in issue="";name=""}
+         .sheet(item:$editing){ watch in Calibration(store:store,watch:watch) }
+         .alert("使用新的工作区？",isPresented:Binding(get:{candidate != nil},set:{if !$0 {candidate=nil}})) {
+             Button("取消",role:.cancel){}
+             Button("使用此目录"){if let url=candidate {issue="";store.changeWorkspace(url)}}
+         } message:{Text("请确认目录，切换后需重新打开软件开关。\n"+(candidate?.path ?? ""))}
+    }
+    var accessButton:some View {
+        VStack(alignment:.leading,spacing:5) {
+            Label("可选的辅助功能权限",systemImage:"hand.raised").font(.system(size:12,weight:.medium)).foregroundStyle(amber)
+            Text("基础检测可跳过。授权允许读取和操作界面，用于判断已读、定位原对话。主动开启窗口识别可能包含其他项目。").hint()
+                .fixedSize(horizontal:false,vertical:true)
+            HStack(spacing:16) {
+                Button("打开辅助功能设置…"){
+                    let options=[kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String:true]
+                    if !AXIsProcessTrustedWithOptions(options as CFDictionary),
+                       let url=URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"){NSWorkspace.shared.open(url)}
+                }
+                Button("定位当前版本"){
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }.help("在访达中定位当前运行的任务岛")
+            }.buttonStyle(.plain).font(.system(size:12)).foregroundStyle(accent)
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(9).background(amber.opacity(0.08),in:RoundedRectangle(cornerRadius:9))
+    }
+}
+
+private struct Calibration:View {
+    @ObservedObject var store:Store
+    @Environment(\.dismiss) var dismiss
+    @ViewState var watch:Watch
+    var body:some View {
+        VStack(alignment:.leading,spacing:13){
+            Text(watch.name+" · 识别方式").font(.headline)
+            if AIProgram.identify(watch.bundleID) != nil {
+                if !watch.usesControls {
+                    Toggle("没有活动记录时自动补检窗口",isOn:Binding(get:{watch.fallbackControls==true},set:{watch.fallbackControls=$0}))
+                    Text("需辅助功能权限。两种窗口识别方式都可能读到该软件其他项目的窗口、标题和按钮。").hint()
+                }
+                Toggle("使用界面识别，暂停该软件的本地会话读取",isOn:Binding(get:{watch.usesControls},set:{watch.customScan=$0;watch.scanNative=$0}))
+            }
+            Text("填入软件中实际出现的按钮文字，留空使用中英文默认规则。连续两次看到当前窗口恢复发送按钮后，才会提示本轮结束。").hint()
+            TextField("生成时的按钮，如 停止生成",text:Binding(get:{watch.busyButton ?? ""},set:{watch.busyButton=String($0.prefix(60))}))
+            TextField("空闲时的按钮，如 发送消息",text:Binding(get:{watch.readyButton ?? ""},set:{watch.readyButton=String($0.prefix(60))}))
+            HStack{
+                Spacer()
+                Button("取消"){dismiss()}
+                Button("保存并检测"){
+                    if let i=store.watches.firstIndex(where:{$0.id==watch.id}) {
+                        if AIProgram.identify(watch.bundleID)==nil {watch.scanNative=true}
+                        store.watches[i]=watch
+                        if watch.enabled {store.check(ProgramName.normalize(watch.name,bundle:watch.bundleID))} else {store.changed()}
+                    }
+                    dismiss()
+                }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(20).frame(width:365).preferredColorScheme(.dark)
+    }
+}
+
+struct CodeImage:View {
+    let value:String
+    @ViewState private var cached:NSImage?
+    var body:some View {
+        Group {
+            if let cached {Image(nsImage:cached).interpolation(.none).resizable().scaledToFit()}
+            else { Text("二维码不可用\n请点右侧链接").font(.system(size:12)).foregroundStyle(islandBase) }
+        }.frame(width:123,height:123).padding(8).background(.white,in:RoundedRectangle(cornerRadius:8))
+         .onChange(of:value,initial:true){_,v in cached=qr(v)}
+    }
+}
+
+struct PhoneView:View {
+    @ObservedObject var store:Store
+    @ViewState private var showGuide=false
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:10) {
+                HStack {
+                    Text("iPhone · Bark").font(.headline)
+                    Spacer()
+                    Button("使用教程"){showGuide=true}.foregroundStyle(accent).buttonStyle(.plain)
+                        .sheet(isPresented:$showGuide){BarkGuide()}
+                }
+                Text("这一步可以跳过。发送测试或开启自动提醒后，第三方 Bark 会收到设备码和提醒。真实提醒只显示软件名和状态。").hint()
+                IPhoneSetup(channel:store.iPhoneDelivery,showGuide:$showGuide)
+            }.padding(.horizontal,11).padding(.bottom,12)
+        }
+    }
+}
+
+// 教程只展示静态示意，不接触剪贴板、绑定和发送接口。
+struct BarkGuide:View {
+    @Environment(\.dismiss) private var dismiss
+    static let size=CGSize(width:432,height:464)
+    private func step<Content:View>(_ number:Int,_ title:String,@ViewBuilder content:()->Content)->some View {
+        HStack(alignment:.top,spacing:11) {
+            Text(String(number)).font(.system(size:12,weight:.bold,design:.rounded))
+                .foregroundStyle(accent).frame(width:23,height:23)
+                .background(accent.opacity(0.13),in:Circle())
+            VStack(alignment:.leading,spacing:5) {
+                Text(title).font(.system(size:13,weight:.semibold)).foregroundStyle(ink)
+                content()
+            }.padding(.top,2).frame(maxWidth:.infinity,alignment:.leading)
+        }.fixedSize(horizontal:false,vertical:true)
+    }
+    var body:some View {
+        VStack(spacing:0) {
+            HStack {
+                Text("Bark 使用教程").font(.system(size:17,weight:.semibold)).foregroundStyle(ink)
+                Spacer()
+                Button("关闭"){dismiss()}.keyboardShortcut(.cancelAction).controlSize(.small)
+            }.padding(.horizontal,20).frame(height:51)
+            Divider()
+            ScrollView {
+                VStack(alignment:.leading,spacing:15) {
+                    step(1,"在 iPhone 上允许通知") {
+                        Text("扫码安装 Bark。首页若显示「通知权限未开启」，点「去开启」。在 iPhone 设置 → 通知 → Bark 打开「允许通知」，勾选锁定屏幕和横幅，开启声音。")
+                    }
+                    step(2,"回到 Bark，复制设备码") {
+                        Text("YOUR_KEY 是占位符。若一直显示，请检查网络和通知权限。").foregroundStyle(amber)
+                        Text("设备码出现后，点「复制」右侧的下箭头，选「复制Key」。")
+                        HStack(spacing:10) {
+                            HStack(spacing:0) {
+                                Text("复制").padding(.horizontal,14)
+                                Image(systemName:"chevron.down").font(.system(size:12,weight:.bold))
+                                    .frame(width:34,height:27).foregroundStyle(islandBase).background(accent)
+                            }.background(controlFill).clipShape(RoundedRectangle(cornerRadius:7))
+                            Image(systemName:"arrow.right").foregroundStyle(sub)
+                            Label("复制Key",systemImage:"key").fontWeight(.medium).foregroundStyle(accent)
+                        }.padding(.vertical,2).accessibilityElement(children:.ignore)
+                         .accessibilityLabel("点复制右边的下箭头，选择复制 Key")
+                    }
+                    step(3,"在 Mac 上保存设备码") {
+                        Text("点「粘贴」或手动输入设备码，再点「保存到本机」。不要粘贴整条示例命令，也不要分享设备码。")
+                    }
+                    step(4,"先锁屏测试，再开启自动提醒") {
+                        Text("iPhone 锁屏后，在 Mac 点「发送一条锁屏测试」。收到后点「我在锁屏看到了这条测试」，再开「自动提醒」。")
+                        Text("预览版仅提示软件和状态，例如「Codex · 已完成」。")
+                        Text("「已受理」只说明服务收到了请求。没收到请查看排查说明。").foregroundStyle(accent)
+                    }
+                }.font(.system(size:12)).lineSpacing(2).foregroundStyle(sub)
+                    .padding(.horizontal,19).padding(.vertical,15)
+            }
+        }.frame(width:Self.size.width,height:Self.size.height)
+         .background(Color(red:0.115,green:0.116,blue:0.14)).preferredColorScheme(.dark)
+    }
+}
+
+private struct IPhoneSetup:View {
+    @ObservedObject var channel:SystemDelivery
+    @Binding var showGuide:Bool
+    @ViewState private var input=""
+    @ViewState private var editing=false
+    @ViewState private var removing=false
+    var body:some View {
+        VStack(alignment:.leading,spacing:10) {
+            if channel.count==0 || editing {
+                HStack(spacing:14) {
+                    CodeImage(value:BarkPush.download)
+                        .accessibilityLabel("扫码前往 App Store 安装 Bark")
+                    VStack(alignment:.leading,spacing:7) {
+                        Text("1   安装 Bark").font(.system(size:13,weight:.semibold))
+                        Text("用 iPhone 扫码，打开 Bark，允许锁屏通知和声音。").hint()
+                        Text("第三方开源应用，使用苹果推送。手机用流量时也可接收。").hint()
+                        Link("前往 App Store ↗",destination:URL(string:BarkPush.download)!).foregroundStyle(accent)
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                }.card()
+                VStack(alignment:.leading,spacing:8) {
+                    Text("2   绑定这台 iPhone").font(.system(size:13,weight:.semibold))
+                    Text("点 Bark「复制」右侧的下箭头，选「复制Key」。").hint()
+                    Button("还显示 YOUR_KEY？查看开启通知和取码步骤"){showGuide=true}
+                        .buttonStyle(.plain).font(.system(size:11)).foregroundStyle(accent)
+                    HStack {
+                        SecureField("粘贴设备码或推送地址",text:$input).textFieldStyle(.roundedBorder)
+                        Button("粘贴"){
+                            if let v=NSPasteboard.general.string(forType:.string) {input=v}
+                        }.controlSize(.small)
+                    }
+                    HStack(spacing:12) {
+                        Button(editing ? "更换并暂停提醒" : "保存到本机"){
+                            if channel.save([input]) {reset()}
+                        }.buttonStyle(Primary()).disabled(input.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                        if editing {
+                            Button("取消"){reset()}.buttonStyle(.plain)
+                        } else {
+                            Button("恢复本机绑定"){if channel.restoreBinding(){reset()}}.buttonStyle(.plain)
+                                .foregroundStyle(accent).help("只从本机钥匙串恢复，不发送通知")
+                        }
+                    }
+                    if channel.problem {feedback}
+                }.card()
+            } else {
+                VStack(alignment:.leading,spacing:10) {
+                    HStack {
+                        Label("已保存 Bark 设备码",systemImage:"iphone").font(.system(size:13,weight:.semibold))
+                        Spacer()
+                        Button("更换"){editing=true}.buttonStyle(.plain).foregroundStyle(accent)
+                        Button("移除"){removing=true}.buttonStyle(.plain).foregroundStyle(sub)
+                    }
+                    Divider()
+                    Text("让 iPhone 回到桌面并锁屏。可关闭 Wi-Fi，用流量测试。先看锁屏和通知中心，再打开 Bark。").hint()
+                    Button(channel.testing ? "正在发送…" : "发送一条锁屏测试"){channel.test()}
+                        .buttonStyle(Primary()).disabled(channel.testing)
+                    if !channel.message.isEmpty {feedback}
+                    if let receipt=channel.acceptedTest {
+                        Button("我在锁屏看到了这条测试"){channel.confirmLockScreen(receipt)}
+                            .foregroundStyle(accent).buttonStyle(.plain)
+                    }
+                    DisclosureGroup("未弹出或没有声音") {
+                        Text("在 iPhone 设置 → 通知 → Bark 中允许通知、锁定屏幕、横幅和声音。检查静音、专注模式和定时摘要。Bark 内也没有时，核对设备码和测试时间。").hint().padding(.top,5)
+                    }
+                }.card()
+                VStack(alignment:.leading,spacing:8) {
+                    Toggle("自动提醒",isOn:Binding(get:{channel.enabled},set:channel.setEnabled))
+                        .toggleStyle(.switch).disabled(!channel.confirmed || channel.testing)
+                    Text(channel.confirmed ? "任务结束或需要处理时提醒。Mac 需保持唤醒、联网并运行任务岛。" : "请先做一次锁屏测试，确认看到后再开启。").hint()
+                }.controlSize(.small).card()
+            }
+            Text("设备码保存在本机钥匙串。真实提醒不含项目名、任务标题、编号、用时或对话正文。").hint()
+        }.alert("移除这台 iPhone 的绑定？",isPresented:$removing) {
+            Button("取消",role:.cancel){}
+            Button("移除",role:.destructive){channel.remove()}
+        } message:{Text("将删除预览版保存的设备码并停止后续推送。")}
+        .onDisappear{reset()}
+    }
+    private var feedback:some View {
+        Text(channel.message).font(.system(size:11,weight:.medium)).foregroundStyle(channel.problem ? amber : accent)
+            .fixedSize(horizontal:false,vertical:true)
+    }
+    private func reset(){input="";editing=false}
+}
+

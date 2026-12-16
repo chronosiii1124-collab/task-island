@@ -1,0 +1,144 @@
+// Copyright (C) 2026 LWQ
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import SwiftUI
+
+private final class FakeVault:ReceiverVault {
+    var saved=[String]()
+    func put(_ codes:[String]) throws {saved=codes}
+    func read() throws -> [String] {saved}
+    func remove() throws {saved=[]}
+}
+
+@main struct PilotChecks {
+    @MainActor static func main() throws {
+        _=NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let suite="local.taskisland.pilottest."+UUID().uuidString
+        let defaults=UserDefaults(suiteName:suite)!
+        defer {defaults.removePersistentDomain(forName:suite)}
+        let fake=FakeVault()
+        var sent=[[String:String]]()
+        let key=UUID().uuidString
+        let deliver=SystemDelivery(defaults:defaults,vault:fake) {request,count,callback in
+            precondition(count==1 && request.url==BarkPush.endpoint && request.httpMethod=="POST")
+            let body=try! JSONDecoder().decode([String:String].self, from:request.httpBody!)
+            precondition(Set(body.keys)==Set(["title","body","device_key","group","level","sound"]))
+            precondition(body["device_key"]==key && body["group"]=="任务岛")
+            sent.append(body)
+            callback(.accepted)
+        }
+        let store=Store(readStorage:defaults,iPhone:deliver)
+        precondition(store.watches.isEmpty && store.showPet && !store.readyForAI && !deliver.enabled && deliver.count==0)
+        store.setFollow(.codex,enabled:true)
+        precondition(store.watches.isEmpty && !Store.validWorkspace(URL(fileURLWithPath:"/")))
+        precondition(!Store.validWorkspace(FileManager.default.homeDirectoryForCurrentUser))
+        let now=Date().timeIntervalSince1970
+        let fakeHome=URL(fileURLWithPath:".build",isDirectory:true).absoluteURL.resolvingSymlinksInPath()
+            .appendingPathComponent("synthetic."+UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:fakeHome,withIntermediateDirectories:false)
+        defer {try? FileManager.default.removeItem(at:fakeHome)}
+        let scanner=Scanner(turns:LocalTurns(workspace:fakeHome.appendingPathComponent("workspace"),home:fakeHome))
+        let excluded=[Watch(kind:.program,name:"Muse",bundleID:"com.meta.endo",scanNative:true),Watch(kind:.program,name:"custom",bundleID:"example.none",scanNative:true),Watch(kind:.app,name:"legacy"),Watch(kind:.project,name:"none")]
+        let empty=scanner.scan(excluded,scripts:true,access:true,now:now,running:[:])
+        precondition(empty.jobs.isEmpty && empty.observations.isEmpty && empty.aiStates.isEmpty)
+        print("PASS · empty start, home rejected, ignored legacy apps, Muse, other programs and projects")
+        var demo=Watch(kind:.demo,name:"30 秒体验任务")
+        demo.start=now-15
+        let middle=scanner.scan([demo],access:false,now:now,running:[:])
+        let end=scanner.scan([demo],access:false,now:now+15,running:[:])
+        precondition(middle.jobs.count==1 && middle.jobs[0].percent==50 && end.jobs[0].phase == .done)
+        store.jobs=middle.jobs
+        _=store.noticesForCurrentJobs()
+        store.jobs=end.jobs
+        let events=store.noticesForCurrentJobs()
+        precondition(events.count==1 && store.noticesForCurrentJobs().isEmpty)
+        store.playChime={true}
+        store.enqueueIsland(events,at:10)
+        precondition(store.islandAnnouncement?.id==demo.id)
+        store.advanceIsland(at:18)
+        precondition(store.islandAnnouncement==nil)
+        store.deliverToPhones(events)
+        precondition(sent.isEmpty)
+        print("PASS · demo → 50%, one completion, timeout and no automatic network request")
+        store.jobs=[]
+        var quits=0,settings=0
+        let actions=IslandActions(visible:{store.showPet},toggle:{store.showPet.toggle()},settings:{settings+=1},quit:{quits+=1})
+        precondition(actions.menu.items.map(\.title)==["隐藏悬浮条","设置…","","退出任务岛"])
+        actions.menu.performActionForItem(at:0)
+        precondition(!store.showPet && actions.menu.items[0].title=="显示悬浮条" && quits==0)
+        let restarted=Store(readStorage:defaults,iPhone:deliver)
+        precondition(restarted.showPet)
+        actions.menu.performActionForItem(at:0)
+        actions.menu.performActionForItem(at:1)
+        precondition(store.showPet && settings==1 && quits==0)
+        actions.menu.performActionForItem(at:3)
+        precondition(quits==1)
+        print("PASS · hide, show, reopen hidden session, settings and quit use separate actions")
+        func capture(_ tab:Int, _ w:Int, _ h:Int) throws {
+            store.tab=tab
+            let view=NSHostingView(rootView:Dashboard(store:store))
+            let rect=CGRect(x:0,y:0,width:w,height:h)
+            let window=NSWindow(contentRect:rect,styleMask:.borderless,backing:.buffered,defer:false)
+            view.sizingOptions=[]
+            window.contentView=view;view.frame=rect
+            view.layoutSubtreeIfNeeded();view.displayIfNeeded()
+            RunLoop.main.run(until:Date().addingTimeInterval(0.12))
+            let rep=view.bitmapImageRepForCachingDisplay(in:rect)!
+            view.cacheDisplay(in:rect,to:rep)
+            try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:".build/view-\(tab)-\(w).png"))
+        }
+        precondition(qr(BarkPush.download) != nil && qr("https://example.invalid") == nil)
+        print("PASS · offline QR resource only accepts the public App Store link")
+        try capture(1,620,484)
+        try capture(1,540,360)
+        try capture(4,620,484)
+        try capture(2,620,484)
+        precondition(sent.isEmpty)
+        print("PASS · offscreen settings, small screen, about and phone")
+        let demoRoot=fakeHome.appendingPathComponent("workspace")
+        store.changeWorkspace(demoRoot)
+        for ai in AIProgram.allCases {store.setFollow(ai,enabled:true)}
+        precondition(store.watches.count==3 && store.watches.allSatisfy{!$0.usesControls && !$0.supplementsControls && $0.includeNestedThreads != true})
+        store.changeWorkspace(fakeHome.appendingPathComponent("other"))
+        precondition(store.watches.allSatisfy{!$0.enabled})
+        print("PASS · three AI sources, narrow defaults, switching workspaces pauses all")
+        let id=UUID()
+        var job=Job(id:"codex-turn-"+id.uuidString,source:"LocalOnly",title:"PrivateTitle",phase:.done,start:now-3,updated:now,origin:id,localName:"LocalOnly",nativeProject:"SecretProject")
+        if case .codex(let actual)=store.target(job) {precondition(actual==id)} else {fatalError()}
+        store.jobs=[job]
+        precondition(store.route(job,result:.windowOnly,fromIsland:true) == .hint && !store.hasViewed(job))
+        precondition(store.route(job,result:.located,fromIsland:true) == .source && store.hasViewed(job))
+        print("PASS · Codex target, successful jump hides, window-only preserves unread")
+        precondition(!deliver.save(["YOUR_KEY"]) && !deliver.save(["https://example.invalid/"+key]))
+        precondition(deliver.save([key]) && !deliver.enabled)
+        deliver.setEnabled(true)
+        precondition(!deliver.enabled && sent.isEmpty)
+        deliver.test()
+        precondition(sent.count==1 && deliver.acceptedTest != nil && !deliver.enabled)
+        deliver.confirmLockScreen(UUID())
+        precondition(!deliver.confirmed)
+        deliver.confirmLockScreen(deliver.acceptedTest!)
+        precondition(deliver.confirmed && !deliver.enabled)
+        deliver.setEnabled(true)
+        precondition(deliver.enabled)
+        for (prefix,title) in [("codex-turn-","Codex"),("agi-","反重力"),("dsh-","DeepSeek"),("unknown-","Mac")] {
+            for (phase,body) in [(Phase.done,"已完成"),(.waiting,title=="Codex" ? "等你选择" : "等你确认"),(.failed,"失败"),(.stopped,"已停止")] {
+                let item=Job(id:prefix+UUID().uuidString,source:"UntrustedSource",title:"PrivateTitle",phase:phase,start:now-99,updated:now,localName:"TestTitle",programName:"LocalOnly",modelName:"PrivateModel",questionAt:now,nativeProject:"SecretProject")
+                let before=sent.count
+                store.deliverToPhones([Notice(job:item,milestone:nil)])
+                precondition(sent.count==before+1 && sent.last?["title"]==title && sent.last?["body"]==body)
+            }
+        }
+        job.phase = .running
+        store.deliverToPhones([Notice(job:job,milestone:nil),Notice(job:job,milestone:25)])
+        deliver.remove()
+        store.deliverToPhones(events)
+        precondition(!deliver.enabled && fake.saved.isEmpty && sent.count==17)
+        print("PASS · Bark disabled by default, lock confirmation, 16 allowlisted messages, no progress, removal (mock only)")
+        try CodexChecks.verify(home:fakeHome)
+        try AntigravityChecks.verify(home:fakeHome)
+        NativeChecks.verify()
+        print("PILOT CHECKS COMPLETE")
+    }
+}
