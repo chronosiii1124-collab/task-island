@@ -187,7 +187,7 @@ final class CodexTurns {
         let dir=URL(fileURLWithPath:path,isDirectory:true)
         return dir.standardizedFileURL.path==dir.path && dir.resolvingSymlinksInPath().path.hasPrefix(base+"/")
     }
-    func collect(scope:Set<String>,workspace:URL,root:URL?=nil,paused:Set<String>=[],now:Double,cutoff:Double,into sample:inout Sample) throws -> String {
+    func collect(scope:Set<String>,allProjects:Bool=false,workspace:URL,root:URL?=nil,paused:Set<String>=[],now:Double,cutoff:Double,into sample:inout Sample) throws -> String {
         let file=directory.appendingPathComponent("state_5.sqlite")
         guard file.resolvingSymlinksInPath().path==file.path else {throw SourceError.unavailable}
         var db:OpaquePointer?
@@ -200,10 +200,11 @@ final class CodexTurns {
         let hubs=sample.jobs.filter{$0.id.hasPrefix("hub-") && $0.origin != nil && $0.program=="Codex"}
         let links=Set(hubs.compactMap{$0.origin?.uuidString.lowercased()})
         let prefix=root.map{$0.standardizedFileURL.path+"/"}
-        let params=Array(scope)+Array(links)+(prefix.map{[$0]} ?? [])
-        guard !params.isEmpty,params.count<=900 else {throw SourceError.unavailable}
+        let params=allProjects ? [] : Array(scope)+Array(links)+(prefix.map{[$0]} ?? [])
+        guard allProjects || !params.isEmpty,params.count<=900 else {throw SourceError.unavailable}
         func list(_ n:Int)->String {Array(repeating:"?",count:n).joined(separator:",")}
-        let filter=[scope.isEmpty ? nil : "t.cwd IN ("+list(scope.count)+")",
+        // Only inspect the desktop client index. Rollout reads remain confined to its sessions directory.
+        let filter=allProjects ? "substr(t.cwd,1,1)='/'" : [scope.isEmpty ? nil : "t.cwd IN ("+list(scope.count)+")",
                     links.isEmpty ? nil : "t.id IN ("+list(links.count)+")",
                     prefix==nil ? nil : "instr(t.cwd,?)=1"].compactMap{$0}.joined(separator:" OR ")
         let sql="""
@@ -230,12 +231,12 @@ final class CodexTurns {
             guard rc==SQLITE_ROW else {throw SourceError.unavailable}
             guard let thread=UUID(uuidString:text(0)),text(1).hasPrefix("/") else {continue}
             let cwd=text(5)
-            if !scope.contains(cwd) && !links.contains(text(0)) {
+            if !allProjects && !scope.contains(cwd) && !links.contains(text(0)) {
                 guard let root,Self.inWorkspace(cwd,root:root,paused:paused) else {continue}
             }
             let seen=sqlite3_column_int(stmt,4)==1 ? UUID(uuidString:text(3)) : nil
             let project=scope.contains(cwd) || !links.contains(text(0)) ?
-                Job.folderProject(cwd,workspace:workspace,home:directory.deletingLastPathComponent(),tree:!scope.contains(cwd)) : nil
+                Job.folderProject(cwd,workspace:workspace,home:directory.deletingLastPathComponent(),tree:!allProjects && !scope.contains(cwd)) : nil
             rows.append((thread,URL(fileURLWithPath:text(1)),text(2),seen,Job.displayModel(text(6)),project))
         }
         var next=[URL:Snapshot](),matched=Set<String>(),turns=[Job]()
@@ -277,6 +278,7 @@ final class CodexTurns {
         sample.jobs+=turns
         if incomplete {return "部分对话信号不可读 · 已保留项目检测"}
         if !receipts {return "已连接 · 对话已读状态不可用"}
+        if allProjects {return "已连接 · 全部本地项目"}
         return root == nil ? "已连接 · 会话与项目" : "已连接 · 含工作区子目录"
     }
 }

@@ -10,6 +10,11 @@ private final class FakeVault:ReceiverVault {
     func remove() throws {saved=[]}
 }
 
+// Exercise shortcut dispatch without touching the user's clipboard.
+private final class PasteProbe:NSTextView {
+    override func paste(_ sender:Any?) {insertText("sample",replacementRange:selectedRange())}
+}
+
 @main struct PilotChecks {
     @MainActor static func main() throws {
         _=NSApplication.shared
@@ -29,10 +34,56 @@ private final class FakeVault:ReceiverVault {
             callback(.accepted)
         }
         let store=Store(readStorage:defaults,iPhone:deliver)
-        precondition(store.watches.isEmpty && store.showPet && !store.readyForAI && !deliver.enabled && deliver.count==0)
-        store.setFollow(.codex,enabled:true)
-        precondition(store.watches.isEmpty && !Store.validWorkspace(URL(fileURLWithPath:"/")))
+        precondition(store.watches.isEmpty && store.showPet && store.readyForAI && store.allProjects && !deliver.enabled && deliver.count==0)
+        precondition(!Store.validWorkspace(URL(fileURLWithPath:"/")))
+        do {
+            let name=suite+".scope"
+            let storage=UserDefaults(suiteName:name)!
+            defer {storage.removePersistentDomain(forName:name)}
+            let fresh=Store(readStorage:storage)
+            for app in AIProgram.allCases {fresh.setFollow(app,enabled:true)}
+            precondition(storage.object(forKey:"workspaceFolder")==nil)
+            let reopened=Store(readStorage:storage)
+            precondition(reopened.allProjects && reopened.watches.filter{$0.enabled}.count==3)
+            let fixed=URL(fileURLWithPath:"/Volumes/Example/Project",isDirectory:true)
+            reopened.changeWorkspace(fixed)
+            precondition(!reopened.allProjects && reopened.watches.allSatisfy{!$0.enabled})
+            reopened.setFollow(.codex,enabled:true)
+            storage.removeObject(forKey:"allLocalProjects")
+            let legacy=Store(readStorage:storage)
+            precondition(!legacy.allProjects && legacy.workspace.path==fixed.path && legacy.sources(for:.codex).first?.enabled==true)
+            legacy.useAllProjects()
+            precondition(legacy.allProjects && legacy.watches.allSatisfy{!$0.enabled})
+            legacy.setFollow(.dsh,enabled:true)
+            let after=Store(readStorage:storage)
+            precondition(after.allProjects && after.watches.filter{$0.enabled}.map(\.name)==[AIProgram.dsh.name])
+            storage.removeObject(forKey:"workspaceFolder")
+            storage.removeObject(forKey:"allLocalProjects")
+            precondition(Store(readStorage:storage).watches.isEmpty)
+            print("PASS · no-folder first run, opt-in persistence, scoped upgrade and switch back")
+        }
         precondition(!Store.validWorkspace(FileManager.default.homeDirectoryForCurrentUser))
+        do {
+            let window=DashboardWindow(store:store)
+            let editor=PasteProbe(frame:NSRect(x:0,y:0,width:200,height:30))
+            editor.isFieldEditor=true
+            window.contentView=editor
+            precondition(window.makeFirstResponder(editor))
+            func command(_ key:String,_ code:UInt16,_ flags:NSEvent.ModifierFlags=[.command])->Bool {
+                let e=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,timestamp:0,
+                    windowNumber:window.windowNumber,context:nil,characters:key,
+                    charactersIgnoringModifiers:key,isARepeat:false,keyCode:code)!
+                return window.performKeyEquivalent(with:e)
+            }
+            editor.string="previous"
+            precondition(command("a",0) && command("v",9) && editor.string=="sample")
+            editor.setSelectedRange(NSRange(location:0,length:0))
+            _=command("v",9,[.command,.option])
+            precondition(editor.string=="sample")
+            precondition(command("V",9,[.command,.capsLock]) && editor.string=="samplesample")
+            window.close()
+            print("PASS · dashboard Cmd+A and Cmd+V only target editable field, including caps lock")
+        }
         let now=Date().timeIntervalSince1970
         let fakeHome=URL(fileURLWithPath:".build",isDirectory:true).absoluteURL.resolvingSymlinksInPath()
             .appendingPathComponent("synthetic."+UUID().uuidString,isDirectory:true)

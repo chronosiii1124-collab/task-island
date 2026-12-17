@@ -71,6 +71,15 @@ enum AntigravityChecks {
         var changes=Changes(now:now)
         var dedicated=a
         dedicated.workFolder=home.appendingPathComponent("unrelated").path
+        let multi=Scanner(turns:LocalTurns(workspace:home,home:home,allProjects:true,startup:now))
+        let all=multi.scan([a,b],access:false,now:now,running:[:])
+        precondition(all.jobs.filter{$0.turnApp == .antigravity}.count==3)
+        precondition(all.jobs.filter{$0.turnApp == .dsh}.count==2)
+        var restricted=b;restricted.workFolder=root.path
+        let limited=multi.scan([dedicated,restricted],access:false,now:now,running:[:])
+        precondition(limited.jobs.count==2)
+        precondition(multi.scan([b],access:false,now:now,running:[:]).jobs.count==2)
+        print("PASS · Antigravity and DeepSeek across directories, per-app overrides and cache reset")
         let scoped=scanner.scan([dedicated,b],scripts:false,access:false,now:now,running:[:])
         precondition(scoped.jobs.count==2)
         precondition(scoped.jobs.first{$0.turnApp == .antigravity}?.phoneProject=="unrelated")

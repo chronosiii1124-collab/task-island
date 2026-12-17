@@ -269,7 +269,7 @@ final class Store:ObservableObject {
         for i in watches.indices where watches[i].kind == .program && AIProgram.identify(watches[i].bundleID)==app {
             watches[i].workFolder=path
         }
-        turns=LocalTurns(workspace:workspace)
+        turns=LocalTurns(workspace:workspace,allProjects:allProjects)
         check(app.name)
     }
     func endCheck(_ name:String) {probes.removeValue(forKey:name)}
@@ -282,8 +282,9 @@ final class Store:ObservableObject {
     }
     @Published var presetProgram=""
     private var tracker=ProgramTracker()
-    private var turns=LocalTurns()
-    @Published private(set) var workspace=Locations.workspace
+    private var turns:LocalTurns
+    @Published private(set) var workspace:URL
+    @Published private(set) var allProjects:Bool
     var programs:[ProgramGroup] {
         ProgramGroup.collect(jobs:visibleJobs,watches:watches,states:programStates,includeIdle:true)
     }
@@ -317,25 +318,38 @@ final class Store:ObservableObject {
     }
     func changeWorkspace(_ folder:URL) {
         let url=folder.resolvingSymlinksInPath().standardizedFileURL
-        guard Self.validWorkspace(url),url.path != workspace.path else {return}
+        guard Self.validWorkspace(url),allProjects || url.path != workspace.path else {return}
+        changeScope(folder:url)
+    }
+    func useAllProjects() {
+        guard !allProjects else {return}
+        changeScope(folder:nil)
+    }
+    private func changeScope(folder:URL?) {
+        // Pause before widening the scope. Users explicitly re-enable the apps they want.
         for i in watches.indices where watches[i].kind == .program {
             watches[i].enabled=false
             watches[i].workFolder=nil
         }
         probes.removeAll()
-        workspace=url
-        readStorage.set(url.path,forKey:"workspaceFolder")
-        turns=LocalTurns(workspace:url)
-        changed()
+        if let folder {readStorage.set(folder.path,forKey:"workspaceFolder")}
+        allProjects=folder == nil
+        readStorage.set(allProjects,forKey:"allLocalProjects")
+        let base=folder ?? FileManager.default.homeDirectoryForCurrentUser
+        workspace=base
+        turns=LocalTurns(workspace:base,allProjects:allProjects)
+        tracker=ProgramTracker()
+        if timer != nil {changed()}
     }
     static func validWorkspace(_ url:URL)->Bool {
         let resolved=url.resolvingSymlinksInPath().standardizedFileURL.path
         let home=FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().standardizedFileURL.path
         return resolved != "/" && resolved != home && !home.hasPrefix(resolved+"/")
     }
-    var readyForAI:Bool { Self.validWorkspace(workspace) }
+    var readyForAI:Bool { allProjects || Self.validWorkspace(workspace) }
     func setFollow(_ app:AIProgram,enabled:Bool) {
         guard !enabled || readyForAI else {return}
+        if enabled && allProjects {readStorage.set(true,forKey:"allLocalProjects")}
         let ids=Set(sources(for:app).map(\.id))
         if ids.isEmpty {
             watches.append(Watch(kind:.program,name:app.name,enabled:enabled,bundleID:app.rawValue,scanNative:false,customScan:false,fallbackControls:false))
@@ -398,7 +412,17 @@ final class Store:ObservableObject {
         let saved=readStorage.dictionary(forKey:Self.readKey) as? [String:Double] ?? [:]
         let cutoff=Date().timeIntervalSince1970-86400
         viewed=saved.filter{$0.value>=cutoff}
-        let canWatch=Self.validWorkspace(Locations.workspace)
+        // Existing installations stay scoped. A missing folder never authorizes
+        // reactivation of an old software watch in all-projects mode.
+        let savedFolder=readStorage.string(forKey:"workspaceFolder")
+        let folder=savedFolder.flatMap{$0.hasPrefix("/") ? URL(fileURLWithPath:$0,isDirectory:true).standardizedFileURL : nil}
+        let optedIn=readStorage.bool(forKey:"allLocalProjects")
+        let automatic=optedIn || readStorage.object(forKey:"workspaceFolder")==nil
+        let base=(automatic ? nil : folder) ?? FileManager.default.homeDirectoryForCurrentUser
+        workspace=base
+        allProjects=automatic
+        turns=LocalTurns(workspace:base,allProjects:automatic)
+        let canWatch=optedIn || Self.validWorkspace(base)
         let stored=readStorage.data(forKey:"watches")
         let decoded=stored.flatMap {try? JSONDecoder().decode([Watch].self,from:$0)}
         preferencesIssue=readStorage.object(forKey:"watches") != nil && decoded == nil

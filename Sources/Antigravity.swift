@@ -6,11 +6,12 @@ import SQLite3
 // 每个 Store 的后台扫描串行调用。只保留允许范围内的短标题和任务状态。
 final class LocalTurns {
     let workspace:URL
+    let allProjects:Bool
     private let home:URL
     private let codex:CodexTurns
     private let recent:Double
     private var cache=[URL:CachedSession]()
-    private var cacheScope=Set<String>()
+    private var cacheScope:Set<String>?
     private var runningAntigravity=Set<String>()
     private var pendingAntigravity=[String:Double]()
     private var hasHistory=false
@@ -21,7 +22,8 @@ final class LocalTurns {
         var matched=false
     }
     init(workspace:URL=Locations.workspace,home:URL=FileManager.default.homeDirectoryForCurrentUser,
-         startup:Double=Date().timeIntervalSince1970) {
+         allProjects:Bool=false,startup:Double=Date().timeIntervalSince1970) {
+        self.allProjects=allProjects
         self.workspace=workspace.standardizedFileURL
         self.home=home
         codex=CodexTurns(home:home)
@@ -52,25 +54,26 @@ final class LocalTurns {
             if sources.contains(where:{$0.usesControls}) {continue}
             // 指定软件目录只替换它自己的本地会话范围，不切换其他软件。
             let explicit=Set(sources.compactMap{ $0.workFolder }.filter{$0.hasPrefix("/")})
-            let scope=explicit.isEmpty ? allowed : explicit
+            // nil is an explicit all-projects choice, never inferred from an empty set.
+            let scope:Set<String>? = !explicit.isEmpty ? explicit : (allProjects ? nil : allowed)
             hasHistory=false
             var state:String
             do {
                 var jobs=[Job]()
                 switch app {
                 case .codex:
-                    var folders=scope
+                    var folders=scope ?? []
                     if sources.allSatisfy({$0.includeRootThreads==false}) || workspace.path==home.path {
                         folders.remove(workspace.path)
                     }
-                    if folders.isEmpty && !hubs.contains(where:{$0.origin != nil}) {
+                    if scope != nil && folders.isEmpty && !hubs.contains(where:{$0.origin != nil}) {
                         state="请先选择工作区或项目"
                     } else {
                         do {
                             let followTree=folders.contains(workspace.path) && workspace.path != "/" &&
                                 sources.contains{$0.includeRootThreads != false && $0.includeNestedThreads == true}
                             let paused=Set(watches.filter{$0.kind == .project && !$0.enabled}.map(\.name))
-                            state=try codex.collect(scope:folders,workspace:workspace,root:followTree ? workspace : nil,paused:paused,
+                            state=try codex.collect(scope:folders,allProjects:scope == nil,workspace:workspace,root:followTree ? workspace : nil,paused:paused,
                                                     now:now,cutoff:cutoff,into:&sample)
                         } catch {
                             state=projects.isEmpty ? "会话不可读 · 请检查 Codex 版本或工作区" : "会话不可读 · 仅跟进协作项目"
@@ -97,7 +100,7 @@ final class LocalTurns {
                     state="已连接 · 自动跟进本地会话"
                 }
                 if app != .codex && jobs.isEmpty {
-                    state=hasHistory ? "已匹配历史记录 · 等待新对话" : "近期未匹配到对话 · 请核对目录"
+                    state=hasHistory ? "已匹配历史记录 · 等待新对话" : (scope == nil ? "等待本机新对话" : "近期未匹配到对话 · 请核对目录")
                 } else if app != .codex {
                     state=jobs.contains(where:{$0.phase.active}) ? "已识别活动会话" : "已匹配历史会话 · 等待新任务"
                 }
@@ -116,7 +119,7 @@ final class LocalTurns {
         }
     }
 
-    private func antigravity(allowed:Set<String>,now:Double,cutoff:Double) throws -> [Job] {
+    private func antigravity(allowed:Set<String>?,now:Double,cutoff:Double) throws -> [Job] {
         let file=home.appendingPathComponent(".gemini/antigravity/conversation_summaries.db")
         guard file.resolvingSymlinksInPath().path==file.standardizedFileURL.path else {throw SourceError.unavailable}
         let wal=file.path+"-wal"
@@ -127,7 +130,7 @@ final class LocalTurns {
         return try query(file,closed:false,allowed:allowed,now:now,cutoff:cutoff)
     }
 
-    private func query(_ file:URL,closed:Bool,allowed:Set<String>,now:Double,cutoff:Double) throws -> [Job] {
+    private func query(_ file:URL,closed:Bool,allowed:Set<String>?,now:Double,cutoff:Double) throws -> [Job] {
         var db:OpaquePointer?
         let path=closed ? file.absoluteString+"?mode=ro&immutable=1" : file.path
         let flags=closed ? SQLITE_OPEN_READONLY | SQLITE_OPEN_URI : SQLITE_OPEN_READONLY
@@ -155,9 +158,9 @@ final class LocalTurns {
             if status==SQLITE_DONE {break}
             guard status==SQLITE_ROW else {throw SourceError.unavailable}
             guard let roots=try? JSONDecoder().decode([String].self,from:Data(string(0).utf8)),
-                  !roots.isEmpty,roots.allSatisfy({raw in
-                      guard let url=URL(string:raw),url.isFileURL else {return false}
-                      return allowed.contains(url.standardizedFileURL.path)
+                  (allowed == nil || !roots.isEmpty),roots.allSatisfy({raw in
+                      guard let url=URL(string:raw),url.isFileURL,["","localhost"].contains(url.host ?? ""),url.path.hasPrefix("/") else {return false}
+                      return allowed?.contains(url.standardizedFileURL.path) ?? true
                   }), let uuid=UUID(uuidString:string(1)) else {continue}
             let start=sqlite3_column_double(stmt,7), updated=sqlite3_column_double(stmt,8)
             // 反重力在首轮短对话中会保留 -1。与首步 0 视为同一轮，
@@ -226,7 +229,7 @@ final class LocalTurns {
         let record:Record
     }
 
-    private func sessions(allowed:Set<String>,now:Double,cutoff:Double) throws -> [Job] {
+    private func sessions(allowed:Set<String>?,now:Double,cutoff:Double) throws -> [Job] {
         let folder=home.appendingPathComponent(".dsh/storages/session_projcache/sessions")
         guard folder.resolvingSymlinksInPath().path==folder.standardizedFileURL.path else {throw SourceError.unavailable}
         let keys:Set<URLResourceKey>=[.isRegularFileKey,.isSymbolicLinkKey,.contentModificationDateKey,.fileSizeKey]
@@ -251,7 +254,7 @@ final class LocalTurns {
             guard let data=try? Data(contentsOf:url),
                   let location=try? decoder.decode(Projection.Location.self,from:data) else {continue}
             // 未选目录只记文件版本号，下次不再打开，范围变化时重新判断。
-            if !allowed.contains(location.record.identity.cwd) {
+            if !(allowed?.contains(location.record.identity.cwd) ?? location.record.identity.cwd.hasPrefix("/")) {
                 decoded+=1
                 next[url]=CachedSession(modified:updated,bytes:size,job:nil)
                 continue

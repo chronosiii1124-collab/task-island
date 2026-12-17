@@ -2,27 +2,21 @@
 
 在 Mac 上同时用几个 AI 工作时，把「还在跑」「等你选择」「本轮结束」放到一处。你可以切去做别的事，等任务岛提醒你回来。
 
-**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.3.7 预览版
+**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.4.0 预览版
 
-**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.7-macos-preview.1/TaskIsland-2.3.7-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.7-macos-preview.1/TaskIsland-2.3.7-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.7-macos-preview.1/TaskIsland-2.3.7-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
+**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
 
 > 预览版使用临时签名，尚未通过 Apple 公证。macOS 可能会拦截安装。开发者可[从源码构建](#从源码构建)。
 
 ![三款 AI 正在处理不同任务，鼠标移到悬浮条后展开任务列表。模拟演示。](docs/running.jpg)
 
-## 2.3.7 更新与升级
+## 2.4.0 更新与升级
 
-- 新增 iPhone 铃声选择。绑定 Bark 后，在「连接手机」点「iPhone 铃声」，从 32 个选项中分别为完成、等待处理和失败或停止选择声音，支持试听、静音和自定义名称。
+- 新装无需添加项目文件夹。打开 Codex、反重力或 DeepSeek Harness 的开关，即可从该软件的近期本地会话中识别跨目录任务。不会遍历硬盘。
+- 老用户继续使用原目录。如需切换，在「添加来源」点「全部项目」，切换会清除各软件单独指定的目录并暂停跟进。确认后重新打开需要的开关。
+- 在「连接手机」点入 Bark 设备码框，可用 ⌘V 粘贴，⌘A 全选。
 
-![iPhone 铃声设置，分别选择完成、等你处理和失败或停止三类声音](docs/iphone-sounds.png)
-
-### 2.3.6 已有功能
-
-- 在「添加来源」搜索软件，在任务列表按任务、对话、项目名或软件筛选。可以用空格组合关键词。
-- 点击反重力任务时可自动展开侧栏，核对会话后再标记已读。Codex 打开请求尚未得到确认时保留提醒。
-- 查看进行中的任务不会提前消耗完成提醒。来源设置读写异常时会提示，可在「添加来源」复制脱敏诊断。
-
-**从公开版 2.3.5 或 2.3.6 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.6-macos-preview.1)下载。
+**从公开版 2.3.5 至 2.3.7 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.7-macos-preview.1)下载。
 
 ## 少切几次窗口
 
@@ -38,17 +32,26 @@
 | Mac | 预览版。选择 macOS 的 DMG 或配套源码 ZIP |
 | Windows | 测试中，暂未开放下载 |
 
-在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.7-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。附件中的 60 秒演示有中文字幕，使用模拟任务和锁屏画面。
+在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.4.0-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。60 秒演示沿用旧版模拟画面，另附中文字幕文件。新版设置见下图。
 
 遇到系统拦截请停止安装，保留系统保护设置。参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
 
-1. 打开 DMG，将「任务岛」拖到「应用程序」，再双击启动。已有公开预览版的用户请按上面的升级步骤操作。
+1. 下载并打开 **TaskIsland-2.4.0-macOS.dmg**，将「任务岛」拖到「应用程序」，再从「应用程序」双击启动。已有公开预览版的用户请按上面的升级步骤操作。
 2. 在「添加来源」点 **试跑 30 秒**。无需真实 AI、手机绑定或辅助功能授权。
-3. 选择不含敏感文件的测试目录，勾选正在使用的软件。在该目录新建一轮对话，观察任务是否出现。
+3. 在「添加来源」开启需要跟进的软件，发起新对话即可。新装默认覆盖全部本地项目。只想看一个目录时，请先点「仅跟进指定目录」。
 
 ![添加来源页面，首次启动未选择项目和软件](docs/first-run.png)
 
 右键悬浮条打开设置。隐藏后，点菜单栏的波形图标找回。退出后可按 ⌘ 空格搜索「任务岛」重新启动。
+
+### 找不到任务时
+
+- **软件和任务分开搜。** 在「添加来源」搜软件名。在「任务管理」按任务、项目或软件名筛选当前列表，可用空格组合关键词。这里不检索历史对话正文。
+- **新开一轮对话。** 确认软件开关已打开，清空搜索词，切回「全部」。若使用指定目录，检查对话所属目录和软件的单独设置。Codex 可按需包含子目录。
+- **只打开窗口时**，先确认会话仍在来源软件的侧栏里。辅助功能授权可帮助定位对话，基础本地记录检测无需这项授权。
+- **反馈问题时**，可在「添加来源」点「复制脱敏诊断」。请勿提交设备码、原始会话文件或未遮挡的截图。
+
+[完整使用说明](使用说明.txt) · [隐私与权限](PRIVACY.md)
 
 ### 从源码构建
 
@@ -72,12 +75,14 @@ open -R ".build/任务岛.app"
 可选用第三方应用 [Bark](https://apps.apple.com/cn/app/id1403753865)。iPhone 和 Mac 可以使用不同网络，Mac 需要保持运行、唤醒并联网。
 
 1. 在 iPhone 开启 Bark 的通知、锁定屏幕和声音。打开 Bark，在「复制」右侧的下拉菜单中选「复制Key」。`YOUR_KEY` 是示例占位符。
-2. 在 Mac「连接手机」里保存设备码。不要把设备码发给别人，也不要贴到公开反馈中。
+2. 在 Mac 的「连接手机」里点入设备码框，按 **⌘V** 粘贴，再点「保存到本机」。可用 **⌘A** 全选替换，也可点「粘贴」。不要把设备码发给别人，也不要贴到公开反馈中。
 3. 锁定 iPhone，回到 Mac 发送锁屏测试。实际收到后再确认并打开自动提醒。用一个真实任务复测。
 
 预览版的手机提醒只展示软件名和状态，例如「Codex · 已完成」。项目名、对话和用时留在本机。[了解读取范围和发送的数据](PRIVACY.md)
 
 绑定后，在「连接手机」里点 **iPhone 铃声**。先选任务完成的声音，等你处理、失败或停止时可以跟随完成铃声，也可以单独选。原有用户沿用小步舞曲。点「试听」只向 iPhone 发一条试听通知，不确认锁屏测试，也不开启自动提醒。点「保存」后才会改变后续提醒。选「静音」仍会收到通知。
+
+![为三种任务状态分别设置 iPhone 铃声](docs/iphone-sounds.png)
 
 使用自己的声音时，先在 iPhone 上到 Bark 的「自定义铃声」导入音频。在任务岛的铃声菜单选「自定义名称…」，填入对应的铃声名。建议使用简短名称。试听和实际推送会把名称发给 Bark，不会上传音频文件，请勿填写隐私信息。手机没有同名铃声时，实际听到的声音可能不同。
 
@@ -85,7 +90,7 @@ open -R ".build/任务岛.app"
 
 | 软件 | 可以试什么 |
 | --- | --- |
-| Codex | 同一目录的并行对话、等待选择、已读同步。可单独开启子目录 |
+| Codex | 跨目录跟进并行对话、等待选择和已读状态。指定目录模式可包含子目录 |
 | Antigravity（反重力） | 识别进行中和本轮结束的会话 |
 | DeepSeek Harness | 读取本地任务记录，点击后尝试在侧栏定位原对话 |
 

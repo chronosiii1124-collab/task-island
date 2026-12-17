@@ -120,7 +120,7 @@ struct AppProbe:Equatable {
         if lost {return "任务信号中断 · 未确认结束，请检查窗口或工作区"}
         if matched==nil {
             if sampling(now) {return "请在软件里发一句话 · 快速检测还剩 \(min(60,max(1,Int(ceil(60-(now-since)))))) 秒"}
-            return "未检测到新任务 · 核对工作区、权限或校准按钮"
+            return "未检测到新任务 · 核对跟进范围、权限或校准按钮"
         }
         var parts=[entry]
         if sawRunning {parts.append("已识别运行")}

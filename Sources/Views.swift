@@ -64,9 +64,18 @@ final class DashboardWindow:NSWindow {
         sourceStore?.leaveViewedDetail()
     }
     override func performKeyEquivalent(with event:NSEvent)->Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command && event.charactersIgnoringModifiers=="w" {
-            performClose(nil)
-            return true
+        // The menu-bar app has no Edit menu. Let the active field editor enforce
+        // secure-field restrictions and replace only the selected text.
+        let modifiers=event.modifierFlags.intersection([.command,.shift,.option,.control])
+        if modifiers == .command,let key=event.charactersIgnoringModifiers?.lowercased() {
+            if key=="w" {performClose(nil);return true}
+            if let editor=firstResponder as? NSTextView,editor.isEditable {
+                switch key {
+                case "v":editor.paste(nil);return true
+                case "a":editor.selectAll(nil);return true
+                default:break
+                }
+            }
         }
         return super.performKeyEquivalent(with:event)
     }
@@ -174,7 +183,7 @@ private struct GeneralSettings:View {
                     Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:42,height:42)
                     VStack(alignment:.leading,spacing:4) {
                         Text("关于任务岛").fontWeight(.medium)
-                        Text("2.3.7 · 预览版    作者 LWQ").hint()
+                        Text("2.4.0 · 预览版    作者 LWQ").hint()
                     }
                     Spacer(minLength:0)
                     Button("在访达中显示"){NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])}
@@ -303,7 +312,7 @@ struct TaskList:View {
                                 Text("暂无新任务").font(.system(size:12)).foregroundStyle(sub)
                             } else if store.filter==0 {
                                 Text("开始跟进第一项任务").font(.system(size:13,weight:.semibold))
-                                Text("在「添加来源」选择测试目录并开启 AI 软件。").hint()
+                                Text("在「添加来源」打开要跟进的 AI 软件开关。").hint()
                                 Button("添加任务"){store.openAdd()}.buttonStyle(Primary())
                             } else {
                                 HStack(spacing:12) {

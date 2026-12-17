@@ -63,6 +63,17 @@ enum CodexChecks {
             scanner.collect([w ?? watch],now:time+n,into:&s)
             return s.jobs
         }
+        let multi=Scanner(turns:LocalTurns(workspace:home,home:home,allProjects:true,startup:time))
+        let found=multi.scan([watch],access:false,now:time+3,running:[:]).jobs
+        let origins=Set(found.compactMap(\.origin))
+        precondition(origins.isSuperset(of:[a,b,foreign]) && !origins.contains(child))
+        precondition(found.first{$0.origin==foreign}?.nativeProject=="workspace-alt")
+        let external=UUID()
+        insert(external,URL(fileURLWithPath:"/Volumes/Test Disk/Other"))
+        try line("task_started",UUID(),3).write(to:url(external))
+        precondition(multi.scan([watch],access:false,now:time+4,running:[:]).jobs.contains{$0.origin==external})
+        precondition(multi.scan([],access:false,now:time+5,running:[:]).jobs.isEmpty)
+        print("PASS · Codex cross-folder and newly indexed external project, disabled and subagent filtered")
         var changes=Changes(now:time)
         // Relative offsets of the two observed turns. Only the timestamps are replayed.
         try line("task_started",second,-18).write(to:url(b))

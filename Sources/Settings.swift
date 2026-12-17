@@ -15,11 +15,12 @@ struct AddWatch:View {
     @ViewState private var softwareQuery=""
     @ViewState private var copied=""
     @ViewState private var candidate:URL?
+    @ViewState private var confirmAll=false
     @ViewState private var editing:Watch?
     func pickRoot(){
         let panel=NSOpenPanel()
         panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.directoryURL=store.workspace
-        panel.message="只选测试项目的工作目录。切换后将暂停已启用的软件。"
+        panel.message="选择要跟进的项目目录。切换后需重新开启软件。"
         if panel.runModal() == .OK,let folder=panel.url {
             guard Store.validWorkspace(folder) else {issue="请选择具体的项目目录，避免使用整个用户目录。";return}
             candidate=folder
@@ -86,7 +87,7 @@ struct AddWatch:View {
                         Menu {
                             Button("选择 "+app.name+" 项目目录…"){selectFolder(app)}
                             if source.workFolder != nil {
-                                Button("恢复使用公共工作区"){store.useDirectory(nil,for:app)}
+                                Button(store.allProjects ? "恢复全部本地项目" : "恢复使用公共工作区"){store.useDirectory(nil,for:app)}
                             }
                         }label:{Image(systemName:"folder")}.menuStyle(.borderlessButton).menuIndicator(.hidden)
                             .fixedSize().foregroundStyle(accent).help("只更改这款 AI 的项目目录")
@@ -96,7 +97,7 @@ struct AddWatch:View {
                 Toggle("跟进"+app.name,isOn:Binding(get:{on},set:{store.setFollow(app,enabled:$0)}))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!store.readyForAI)
             }
-            if app == .codex,let source,!source.usesControls {
+            if !store.allProjects,app == .codex,let source,!source.usesControls {
                 Toggle("包含工作区子目录",isOn:Binding(get:{source.includeNestedThreads==true},set:{value in
                     for i in store.watches.indices where AIProgram.identify(store.watches[i].bundleID) == .codex {
                         store.watches[i].includeNestedThreads=value
@@ -115,14 +116,17 @@ struct AddWatch:View {
                     }.pickerStyle(.segmented).labelsHidden()
                     if type==1 {
                         HStack(spacing:8) {
-                            Image(systemName:"folder").foregroundStyle(accent)
-                            Text(store.readyForAI ? store.workspace.lastPathComponent : "先选择测试项目文件夹")
-                                .lineLimit(1).help(store.readyForAI ? store.workspace.path : "请选择 AI 打开的目录")
+                            Label(store.allProjects ? "全部本地项目" : (store.readyForAI ? store.workspace.lastPathComponent : "请选择项目目录"),
+                                  systemImage:store.allProjects ? "square.stack.3d.up" : "folder")
+                                .font(.system(size:13,weight:.semibold)).lineLimit(1)
+                                .help(store.allProjects ? "自动跟进已开启软件的近期本机会话" : store.workspace.path)
                             Spacer(minLength:0)
-                            Button(store.readyForAI ? "更换目录…" : "选择目录…",action:pickRoot)
-                                .buttonStyle(Primary()).fixedSize()
+                            if !store.allProjects {
+                                Button("全部项目"){confirmAll=true}.controlSize(.small)
+                            }
+                            Button(store.allProjects ? "仅跟进指定目录…" : "更换目录…",action:pickRoot).controlSize(.small)
                         }
-                        Text("开启后将在本机读取会话记录，再按目录筛选。记录可能含正文，DeepSeek 也会先打开其他项目的近期记录。请使用测试数据。").hint()
+                        Text(store.allProjects ? "打开下方软件开关即可跟进各目录的近期会话，无需添加文件夹。只读取已开启软件的本机记录，记录可能含正文。" : "按目录筛选近期会话。读取本机记录时可能接触其他项目及对话正文。").hint()
                         if !store.accessOK && store.watches.contains(where:{$0.enabled && ($0.usesControls || $0.supplementsControls || AIProgram.identify($0.bundleID) == .dsh || AIProgram.identify($0.bundleID) == .antigravity)}) {accessButton}
                         TextField("搜索 AI 软件，例如反重力、DSH",text:$softwareQuery).textFieldStyle(.roundedBorder)
                         let matches=AIProgram.allCases.filter{TaskLookup.software($0.name,softwareQuery.trimmingCharacters(in:.whitespacesAndNewlines))}
@@ -138,7 +142,7 @@ struct AddWatch:View {
                             Spacer()
                             Button("试跑 30 秒"){store.demo()}.controlSize(.small)
                         }
-                        Text("先试跑无需连接 AI 或手机。开启软件后，在所选目录新建任务即可自检。").hint()
+                        Text("试跑无需连接 AI 或手机。打开软件开关后，发起新对话即可自检。").hint()
                     } else if type==2 {
                         Picker("所属软件",selection:$program) {
                             Text("独立任务").tag("")
@@ -185,6 +189,10 @@ struct AddWatch:View {
             }.padding(.horizontal,11).padding(.bottom,12)
         }.onAppear{type=store.addMode;program=store.presetProgram}.onChange(of:type){_,_ in issue="";name=""}
          .sheet(item:$editing){ watch in Calibration(store:store,watch:watch) }
+         .alert("跟进全部本地项目？",isPresented:$confirmAll) {
+             Button("取消",role:.cancel){}
+             Button("切换范围"){store.useAllProjects()}
+         } message:{Text("切换将清除各软件的单独目录限制并暂停跟进。重新开启的软件会显示各项目的近期会话。")}
          .alert("使用新的工作区？",isPresented:Binding(get:{candidate != nil},set:{if !$0 {candidate=nil}})) {
              Button("取消",role:.cancel){}
              Button("使用此目录"){if let url=candidate {issue="";store.changeWorkspace(url)}}
@@ -450,7 +458,7 @@ private struct IPhoneSetup:View {
                     Button("还显示 YOUR_KEY？查看开启通知和取码步骤"){showGuide=true}
                         .buttonStyle(.plain).font(.system(size:11)).foregroundStyle(accent)
                     HStack {
-                        SecureField("粘贴设备码或推送地址",text:$input).textFieldStyle(.roundedBorder)
+                        SecureField("设备码或推送地址（⌘V 粘贴）",text:$input).textFieldStyle(.roundedBorder)
                         Button("粘贴"){
                             if let v=NSPasteboard.general.string(forType:.string) {input=v}
                         }.controlSize(.small)
