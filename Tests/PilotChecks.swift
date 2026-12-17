@@ -152,6 +152,91 @@ private final class FakeVault:ReceiverVault {
         store.deliverToPhones(events)
         precondition(!deliver.enabled && fake.saved.isEmpty && sent.count==17)
         print("PASS · Bark disabled by default, lock confirmation, 16 allowlisted messages, no progress, removal (mock only)")
+        // 模拟手机，任何网络请求都必须经过下面的本地接收端。
+        do {
+            let scope=suite+".sounds"
+            let prefs=UserDefaults(suiteName:scope)!
+            defer {prefs.removePersistentDomain(forName:scope)}
+            let vault=FakeVault()
+            var sent=[[String:String]]()
+            var receipt:((BarkPush.Reply)->Void)?
+            func makeChannel()->SystemDelivery {
+                SystemDelivery(defaults:prefs,vault:vault) { request,n,complete in
+                    precondition(n==1 && request.httpMethod=="POST" && request.url==BarkPush.endpoint)
+                    let payload=try! JSONDecoder().decode([String:String].self,from:request.httpBody!)
+                    precondition(Set(payload.keys)==Set(["title","body","level","device_key","sound","group"]))
+                    precondition(payload["level"]=="active" && payload["group"]=="任务岛")
+                    sent.append(payload)
+                    receipt=complete
+                }
+            }
+            let delivery=makeChannel()
+            let key=UUID().uuidString
+            delivery.audition("chime")
+            precondition(sent.isEmpty && delivery.save([key]) && !delivery.confirmed)
+            precondition(Set(BarkSounds.catalog.map(\.id)).count==32)
+            for tone in BarkSounds.catalog {
+                delivery.audition(tone.id)
+                precondition(delivery.auditioning && sent.last?["sound"]==tone.id && sent.last?["title"]=="铃声试听")
+                delivery.audition(tone.id)
+                delivery.test()
+                receipt?(.accepted)
+                precondition(!delivery.auditioning && !delivery.confirmed && !delivery.enabled && delivery.acceptedTest==nil)
+            }
+            for bad in ["","../file","file:///tmp/a","x?y","a\nb",key,"YOUR_KEY","test.wav","https://example.invalid"] {
+                delivery.audition(bad)
+                precondition(BarkSounds.validName(bad)==nil)
+            }
+            precondition(sent.count==32 && delivery.sounds.sound(.complete)=="minuet")
+            delivery.test()
+            precondition(sent.last?["sound"]=="minuet")
+            delivery.audition("glass")
+            precondition(sent.count==33)
+            receipt?(.accepted)
+            let lock=delivery.acceptedTest!
+            delivery.audition("夜色.caf")
+            receipt?(.rejected)
+            precondition(delivery.acceptedTest==lock && sent.last?["sound"]=="夜色" && !delivery.confirmed)
+            delivery.confirmLockScreen(lock)
+            delivery.setEnabled(true)
+            let before=sent.count
+            let tones=BarkSounds(saved:["complete":"glass","waiting":"chime","failure":"bell"])
+            delivery.saveSounds(tones)
+            let restarted=makeChannel()
+            precondition(sent.count==before && restarted.enabled && restarted.confirmed && restarted.sounds==tones)
+            let editor=NSHostingView(rootView:BarkSoundEditor(channel:restarted))
+            let size=editor.fittingSize
+            precondition(size.width>=392 && size.height>180)
+            let panel=NSWindow(contentRect:CGRect(origin:.zero,size:size),styleMask:.borderless,backing:.buffered,defer:false)
+            panel.contentView=editor
+            editor.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until:Date().addingTimeInterval(0.12))
+            let viewImage=editor.bitmapImageRepForCachingDisplay(in:editor.bounds)!
+            editor.cacheDisplay(in:editor.bounds,to:viewImage)
+            try viewImage.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:".build/iphone-sounds.png"))
+            precondition(sent.count==before)
+            print("PASS · render saved iPhone sound editor without sending")
+            var item=Job(id:"demo-sounds",source:"示例",title:"勿发送标题",phase:.done,start:now-8,updated:now)
+            for (phase,expected) in [(Phase.done,"glass"),(.waiting,"chime"),(.failed,"bell"),(.stopped,"bell")] {
+                item.phase=phase
+                let old=sent.count
+                restarted.notify(Notice(job:item,milestone:nil))
+                precondition(sent.count==old+1 && sent.last?["sound"]==expected && sent.last?["device_key"]==key)
+                precondition(!(sent.last?["body"] ?? "").contains(item.title))
+                receipt?(.accepted)
+            }
+            restarted.saveSounds(BarkSounds(saved:["complete":"silence","waiting":"../no"]))
+            precondition(makeChannel().sounds.sound(.waiting)=="silence" && makeChannel().sounds.sound(.failure)=="silence")
+            restarted.saveSounds(BarkSounds(saved:["complete":"小风铃.caf"]))
+            restarted.test()
+            precondition(sent.last?["sound"]=="小风铃")
+            receipt?(.accepted)
+            restarted.audition("bell")
+            restarted.remove()
+            receipt?(.accepted)
+            precondition(!restarted.enabled && restarted.acceptedTest==nil && !restarted.auditioning && restarted.auditionFeedback.isEmpty)
+            print("PASS · Bark 32 sounds, custom CAF, independent preview, lock confirmation, all phases, restart and binding removal")
+        }
         try CodexChecks.verify(home:fakeHome)
         try AntigravityChecks.verify(home:fakeHome)
         let damaged=Data([0,1,2])

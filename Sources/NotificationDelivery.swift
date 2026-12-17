@@ -50,6 +50,69 @@ private final class DirectPushSession:NSObject,URLSessionTaskDelegate {
                     completionHandler:@escaping (URLRequest?)->Void) {completionHandler(nil)}
 }
 
+// 名称对应 Bark 自带的 .caf 文件。没有保存过设置时沿用旧版小步舞曲。
+enum BarkCue:String,CaseIterable {
+    case complete, waiting, failure
+    init(_ phase:Phase) {
+        switch phase {
+        case .waiting:self = .waiting
+        case .failed,.stopped:self = .failure
+        default:self = .complete
+        }
+    }
+    var title:String {
+        switch self {
+        case .complete:return "任务完成"
+        case .waiting:return "等你处理"
+        case .failure:return "失败或停止"
+        }
+    }
+}
+
+struct BarkSounds:Equatable {
+    static let catalog:[(id:String,name:String)] = [
+        ("glass","玻璃"),("chime","风铃"),("bell","铃铛"),("bloom","花开"),
+        ("birdsong","鸟鸣"),("minuet","小步舞曲"),("silence","静音"),
+        ("anticipate","期待"),("calypso","卡利普索"),("choo","汽笛"),
+        ("descent","下降"),("electronic","电子音"),("fanfare","号角"),
+        ("gotosleep","入睡"),("healthnotification","健康提示"),("horn","喇叭"),
+        ("ladder","阶梯"),("mailsent","邮件发出"),("multiwayinvitation","群组邀请"),
+        ("newmail","新邮件"),("newsflash","快讯"),("noir","黑色电影"),
+        ("paymentsuccess","支付成功"),("shake","摇动"),("sherwoodforest","森林"),
+        ("spell","魔法"),("suspense","悬念"),("telegraph","电报"),
+        ("tiptoes","轻步"),("typewriters","打字机"),("update","更新"),("alarm","闹铃")
+    ]
+    static let key="barkSounds.v1"
+    static let fallback="minuet"
+    private(set) var choices=[String:String]()
+
+    init(saved:[String:String]=[:]) {
+        for cue in BarkCue.allCases {
+            if let raw=saved[cue.rawValue],let name=Self.validName(raw) {choices[cue.rawValue]=name}
+        }
+    }
+    // 只接受铃声名称。拒绝网址、路径、命令、疑似设备码和控制字符。
+    static func validName(_ input:String)->String? {
+        guard input.utf8.count<=128 else {return nil}
+        var name=input.trimmingCharacters(in:.whitespacesAndNewlines)
+        if name.lowercased().hasSuffix(".caf") {name.removeLast(4)}
+        guard name.count<=32,name==name.trimmingCharacters(in:.whitespaces),
+              name.range(of:#"\A[\p{L}\p{N}][\p{L}\p{M}\p{N} _()-]*\z"#,options:.regularExpression) != nil,
+              !["your_key","spt_","uid_","sk-","ghp_","github_pat_"].contains(where:name.lowercased().hasPrefix),
+              catalog.contains(where:{$0.id==name}) || name.range(of:#"[A-Za-z0-9_-]{20,}"#,options:.regularExpression)==nil
+        else {return nil}
+        return name
+    }
+    func sound(_ cue:BarkCue)->String {
+        choices[cue.rawValue] ?? choices[BarkCue.complete.rawValue] ?? Self.fallback
+    }
+    var summary:String {
+        let name=sound(.complete)
+        if sound(.waiting) != name || sound(.failure) != name {return "按状态设置"}
+        return Self.catalog.first(where:{$0.id==name})?.name ?? "自定义"
+    }
+}
+
 enum BarkPush {
     static let download="https://apps.apple.com/cn/app/id1403753865"
     static let endpoint=URL(string:"https://api.day.app/push")!
@@ -90,6 +153,10 @@ enum BarkPush {
             self.isTest=isTest
         }
 
+        static func audition()->Message {
+            Message(title:"铃声试听",body:"iPhone 提醒音",isTest:false)
+        }
+
         static func test()->Message {
             let time=Date().formatted(date:.omitted,time:.standard)
             return Message(title:"模拟任务已完成",body:"锁屏测试 · "+time,isTest:true)
@@ -124,13 +191,13 @@ enum BarkPush {
         }
     }
 
-    fileprivate static func request(_ key:String,message:Message)->URLRequest? {
-        guard valid(key) else {return nil}
+    fileprivate static func request(_ key:String,message:Message,sound:String)->URLRequest? {
+        guard valid(key),BarkSounds.validName(sound)==sound else {return nil}
         var r=URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15)
         r.httpMethod="POST"
         r.setValue("application/json; charset=utf-8",forHTTPHeaderField:"Content-Type")
         let payload=["title":message.title,"body":message.body,"device_key":key,
-                     "group":"任务岛","level":"active","sound":"minuet"]
+                     "group":"任务岛","level":"active","sound":sound]
         guard let data=try? JSONEncoder().encode(payload) else {return nil}
         r.httpBody=data
         return r
@@ -161,6 +228,39 @@ final class SystemDelivery:ObservableObject {
     private let vault:ReceiverVault
     private let post:Transport
     private var generation=0
+    @Published private(set) var sounds:BarkSounds
+    @Published private(set) var auditioning=false
+    @Published private(set) var auditionFeedback=""
+    func saveSounds(_ selection:BarkSounds) {
+        guard count==1 else {return}
+        defaults.set(selection.choices,forKey:BarkSounds.key)
+        sounds=selection
+    }
+    func clearAuditionFeedback() {
+        if !auditioning {auditionFeedback=""}
+    }
+    // 试听单独收回执，不确认锁屏测试，也不触发自动提醒或任务去重。
+    func audition(_ choice:String) {
+        guard count==1,!testing,!auditioning else {return}
+        guard let sound=BarkSounds.validName(choice) else {auditionFeedback="请检查铃声名称。";return}
+        guard let codes=try? vault.read(),codes.count==1,
+              let request=BarkPush.request(codes[0],message:.audition(),sound:sound) else {
+            auditionFeedback="无法读取设备码，请检查钥匙串。";return
+        }
+        let version=generation
+        auditioning=true
+        auditionFeedback="正在发送试听…"
+        post(request,1) { [weak self] reply in
+            guard let self,self.generation==version,self.auditioning else {return}
+            self.auditioning=false
+            if case .accepted=reply {
+                self.auditionFeedback=sound=="silence" ? "Bark 已受理，静音只显示通知。" : "Bark 已受理，请在 iPhone 上听一下。"
+            } else {
+                self.auditionFeedback="未确认送达，请检查网络、设备码和手机通知。"
+            }
+        }
+    }
+
     @Published private(set) var count:Int
     @Published private(set) var enabled:Bool
     @Published private(set) var confirmed:Bool
@@ -173,6 +273,7 @@ final class SystemDelivery:ObservableObject {
         self.defaults=defaults
         self.vault=vault
         self.post=post
+        sounds=BarkSounds(saved:defaults.dictionary(forKey:BarkSounds.key) as? [String:String] ?? [:])
         let bound=defaults.integer(forKey:"barkReceiverCount")==1
         let verified=bound && defaults.bool(forKey:"barkConfirmed")
         count=bound ? 1 : 0
@@ -223,6 +324,8 @@ final class SystemDelivery:ObservableObject {
     func setEnabled(_ on:Bool) {
         guard !on || (count==1 && confirmed && !testing) else {return}
         generation+=1
+        auditioning=false
+        auditionFeedback=""
         testing=false
         acceptedTest=nil
         enabled=on
@@ -248,20 +351,20 @@ final class SystemDelivery:ObservableObject {
     }
 
     func test(){
-        guard !testing,count==1 else {return}
+        guard !testing,!auditioning,count==1 else {return}
         generation+=1
         acceptedTest=nil
-        dispatch(.test())
+        dispatch(.test(),cue:.complete)
     }
 
     func notify(_ note:Notice){
         guard enabled,confirmed,let message=BarkPush.Message.notification(note) else {return}
-        dispatch(message)
+        dispatch(message,cue:BarkCue(note.job.phase))
     }
 
-    private func dispatch(_ message:BarkPush.Message){
+    private func dispatch(_ message:BarkPush.Message,cue:BarkCue){
         guard let codes=try? vault.read(),codes.count==1,
-              let request=BarkPush.request(codes[0],message:message) else {
+              let request=BarkPush.request(codes[0],message:message,sound:sounds.sound(cue)) else {
             status("无法读取推送码，请检查钥匙串或重新填写。",error:true)
             return
         }

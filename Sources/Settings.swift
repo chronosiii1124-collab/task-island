@@ -320,6 +320,7 @@ struct BarkGuide:View {
                     }
                     step(4,"先锁屏测试，再开启自动提醒") {
                         Text("iPhone 锁屏后，在 Mac 点「发送一条锁屏测试」。收到后点「我在锁屏看到了这条测试」，再开「自动提醒」。")
+                        Text("已绑定后，点「iPhone 铃声」可按任务状态选声音。点试听只发送一条试听通知，点保存才会生效。")
                         Text("预览版仅提示软件和状态，例如「Codex · 已完成」。")
                         Text("「已受理」只说明服务收到了请求。没收到请查看排查说明。").foregroundStyle(accent)
                     }
@@ -331,7 +332,100 @@ struct BarkGuide:View {
     }
 }
 
+struct BarkSoundEditor:View {
+    @ObservedObject var channel:SystemDelivery
+    @Environment(\.dismiss) private var dismiss
+    @ViewState private var modes:[String:String]
+    @ViewState private var names:[String:String]
+    private static let custom="*"
+    init(channel:SystemDelivery) {
+        self.channel=channel
+        let saved=channel.sounds.choices
+        _names=SwiftUI.State(initialValue:saved.filter { pair in !BarkSounds.catalog.contains(where:{$0.id==pair.value}) })
+        _modes=SwiftUI.State(initialValue:saved.mapValues { value in
+            BarkSounds.catalog.contains(where:{$0.id==value}) ? value : Self.custom
+        })
+    }
+    private func mode(_ cue:BarkCue)->String {
+        modes[cue.rawValue] ?? (cue == .complete ? BarkSounds.fallback : "")
+    }
+    private func resolved(_ cue:BarkCue)->String? {
+        let id=mode(cue)
+        if id.isEmpty && cue != .complete {return resolved(.complete)}
+        return BarkSounds.validName(id==Self.custom ? names[cue.rawValue] ?? "" : id)
+    }
+    private var usesCustom:Bool {modes.values.contains(Self.custom)}
+    private func save() {
+        var choices=[String:String]()
+        for cue in BarkCue.allCases where !mode(cue).isEmpty {
+            guard let value=resolved(cue) else {return}
+            choices[cue.rawValue]=value
+        }
+        channel.saveSounds(BarkSounds(saved:choices))
+        dismiss()
+    }
+    @ViewBuilder private func row(_ cue:BarkCue)->some View {
+        HStack(spacing:10) {
+            Text(cue.title).frame(width:72,alignment:.leading)
+            Picker(cue.title,selection:Binding(get:{mode(cue)},set:{modes[cue.rawValue]=$0})) {
+                if cue != .complete {Text("跟随完成铃声").tag("")}
+                ForEach(BarkSounds.catalog.prefix(7),id:\.id) { item in Text(item.name).tag(item.id) }
+                Divider()
+                Text("自定义名称…").tag(Self.custom)
+                Divider()
+                ForEach(BarkSounds.catalog.dropFirst(7),id:\.id) { item in Text(item.name).tag(item.id) }
+            }.labelsHidden().pickerStyle(.menu).frame(maxWidth:.infinity)
+            Button {
+                if let name=resolved(cue) {channel.audition(name)}
+            } label:{
+                Label("试听",systemImage:"play.fill").font(.system(size:12,weight:.medium)).foregroundStyle(accent)
+            }.buttonStyle(.plain).accessibilityLabel("在 iPhone 试听"+cue.title+"铃声")
+             .help("向已绑定的 iPhone 发送一条试听通知").disabled(resolved(cue)==nil || channel.testing || channel.auditioning)
+        }
+        if mode(cue)==Self.custom {
+            TextField("Bark 里的铃声名",text:Binding(get:{names[cue.rawValue] ?? ""},set:{names[cue.rawValue]=$0}))
+                .textFieldStyle(.roundedBorder).padding(.leading,82).accessibilityLabel(cue.title+"自定义铃声名称")
+        }
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:12) {
+            Label("iPhone 铃声",systemImage:"speaker.wave.2.fill")
+                .font(.system(size:16,weight:.semibold)).foregroundStyle(ink)
+            Text("点「试听」会给已绑定的 iPhone 发一条通知。保存后，后续提醒才会使用新铃声。").hint()
+            VStack(alignment:.leading,spacing:10) {
+                ForEach(BarkCue.allCases,id:\.self) { cue in
+                    if cue != .complete {Divider()}
+                    row(cue)
+                }
+            }.font(.system(size:12)).card(13)
+            if usesCustom {
+                Text("先在 iPhone 的 Bark → 自定义铃声中导入音频，再填铃声名。名称会发给 Bark，请勿填设备码、路径或网址。").hint()
+            }
+            if BarkCue.allCases.contains(where:{resolved($0)==nil}) {
+                Text("请填写有效的铃声名，可用中文、短英文名、数字和空格。").font(.system(size:11)).foregroundStyle(amber)
+            } else if !channel.auditionFeedback.isEmpty {
+                Text(channel.auditionFeedback).font(.system(size:11)).foregroundStyle(accent)
+            } else {
+                Text("锁屏测试使用完成铃声。试听和保存均不会开启自动提醒。").hint()
+            }
+            HStack(spacing:14) {
+                Button("恢复默认"){modes=[:];names=[:]}.foregroundStyle(sub).buttonStyle(.plain)
+                Spacer()
+                Button("取消"){dismiss()}.keyboardShortcut(.cancelAction).buttonStyle(.plain)
+                Button("保存"){save()}.buttonStyle(Primary()).keyboardShortcut(.defaultAction)
+                    .disabled(channel.count != 1 || BarkCue.allCases.contains(where:{resolved($0)==nil}))
+            }.font(.system(size:12))
+        }
+        .onAppear{channel.clearAuditionFeedback()}
+        .onChange(of:modes){_,_ in channel.clearAuditionFeedback()}
+        .onChange(of:names){_,_ in channel.clearAuditionFeedback()}
+        .padding(18).frame(width:392).fixedSize(horizontal:false,vertical:true)
+        .background(Color(red:0.115,green:0.116,blue:0.14)).preferredColorScheme(.dark)
+    }
+}
+
 private struct IPhoneSetup:View {
+    @ViewState private var showSounds=false
     @ObservedObject var channel:SystemDelivery
     @Binding var showGuide:Bool
     @ViewState private var input=""
@@ -383,9 +477,20 @@ private struct IPhoneSetup:View {
                         Button("移除"){removing=true}.buttonStyle(.plain).foregroundStyle(sub)
                     }
                     Divider()
+                    Button {showSounds=true} label:{
+                        HStack {
+                            Label("iPhone 铃声",systemImage:"speaker.wave.2").foregroundStyle(ink)
+                            Spacer()
+                            Text(channel.sounds.summary).foregroundStyle(accent)
+                            Image(systemName:"chevron.right").foregroundStyle(sub)
+                        }.frame(minHeight:20).contentShape(Rectangle())
+                    }.buttonStyle(.plain).font(.system(size:12,weight:.medium))
+                     .help("选择并试听不同状态的提醒音")
+                     .sheet(isPresented:$showSounds){BarkSoundEditor(channel:channel)}
+                    Divider()
                     Text("让 iPhone 回到桌面并锁屏。可关闭 Wi-Fi，用流量测试。先看锁屏和通知中心，再打开 Bark。").hint()
                     Button(channel.testing ? "正在发送…" : "发送一条锁屏测试"){channel.test()}
-                        .buttonStyle(Primary()).disabled(channel.testing)
+                        .buttonStyle(Primary()).disabled(channel.testing || channel.auditioning)
                     if !channel.message.isEmpty {feedback}
                     if let receipt=channel.acceptedTest {
                         Button("我在锁屏看到了这条测试"){channel.confirmLockScreen(receipt)}

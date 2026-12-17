@@ -2,21 +2,27 @@
 
 在 Mac 上同时用几个 AI 工作时，把「还在跑」「等你选择」「本轮结束」放到一处。你可以切去做别的事，等任务岛提醒你回来。
 
-**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.3.6 预览版
+**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.3.7 预览版
 
-**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.6-macos-preview.1/TaskIsland-2.3.6-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.6-macos-preview.1/TaskIsland-2.3.6-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.6-macos-preview.1/TaskIsland-2.3.6-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
+**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.7-macos-preview.1/TaskIsland-2.3.7-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.7-macos-preview.1/TaskIsland-2.3.7-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.7-macos-preview.1/TaskIsland-2.3.7-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
 
 > 预览版使用临时签名，尚未通过 Apple 公证。macOS 可能会拦截安装。开发者可[从源码构建](#从源码构建)。
 
 ![三款 AI 正在处理不同任务，鼠标移到悬浮条后展开任务列表。模拟演示。](docs/running.jpg)
 
-## 2.3.6 更新与升级
+## 2.3.7 更新与升级
+
+- 新增 iPhone 铃声选择。绑定 Bark 后，在「连接手机」点「iPhone 铃声」，从 32 个选项中分别为完成、等待处理和失败或停止选择声音，支持试听、静音和自定义名称。
+
+![iPhone 铃声设置，分别选择完成、等你处理和失败或停止三类声音](docs/iphone-sounds.png)
+
+### 2.3.6 已有功能
 
 - 在「添加来源」搜索软件，在任务列表按任务、对话、项目名或软件筛选。可以用空格组合关键词。
 - 点击反重力任务时可自动展开侧栏，核对会话后再标记已读。Codex 打开请求尚未得到确认时保留提醒。
 - 查看进行中的任务不会提前消耗完成提醒。来源设置读写异常时会提示，可在「添加来源」复制脱敏诊断。
 
-**从公开版 2.3.5 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.5-macos-preview.1)下载。
+**从公开版 2.3.5 或 2.3.6 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.6-macos-preview.1)下载。
 
 ## 少切几次窗口
 
@@ -32,7 +38,7 @@
 | Mac | 预览版。选择 macOS 的 DMG 或配套源码 ZIP |
 | Windows | 测试中，暂未开放下载 |
 
-在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.6-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。附件中的 60 秒演示有中文字幕，使用模拟任务和锁屏画面。
+在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.7-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。附件中的 60 秒演示有中文字幕，使用模拟任务和锁屏画面。
 
 遇到系统拦截请停止安装，保留系统保护设置。参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
 
@@ -70,6 +76,10 @@ open -R ".build/任务岛.app"
 3. 锁定 iPhone，回到 Mac 发送锁屏测试。实际收到后再确认并打开自动提醒。用一个真实任务复测。
 
 预览版的手机提醒只展示软件名和状态，例如「Codex · 已完成」。项目名、对话和用时留在本机。[了解读取范围和发送的数据](PRIVACY.md)
+
+绑定后，在「连接手机」里点 **iPhone 铃声**。先选任务完成的声音，等你处理、失败或停止时可以跟随完成铃声，也可以单独选。原有用户沿用小步舞曲。点「试听」只向 iPhone 发一条试听通知，不确认锁屏测试，也不开启自动提醒。点「保存」后才会改变后续提醒。选「静音」仍会收到通知。
+
+使用自己的声音时，先在 iPhone 上到 Bark 的「自定义铃声」导入音频。在任务岛的铃声菜单选「自定义名称…」，填入对应的铃声名。建议使用简短名称。试听和实际推送会把名称发给 Bark，不会上传音频文件，请勿填写隐私信息。手机没有同名铃声时，实际听到的声音可能不同。
 
 ## 兼容范围
 

@@ -43,7 +43,7 @@ def verify(bundle):
     data = plistlib.loads((bundle/"Contents/Info.plist").read_bytes())
     assert data["CFBundleIdentifier"] == "local.taskisland.mac.pilot"
     assert data["CFBundleDisplayName"] == "任务岛" and "LWQ" in data["NSHumanReadableCopyright"]
-    assert data["CFBundleVersion"]=="40" and data["CFBundleShortVersionString"]=="2.3.6"
+    assert data["CFBundleVersion"]=="41" and data["CFBundleShortVersionString"]=="2.3.7"
     assert digest(bundle/"Contents/Resources/BarkStore.png")==digest(root/"Resources/BarkStore.png")
     assert digest(bundle/"Contents/Resources/LICENSE")==digest(root/"LICENSE")
     file = bundle/"Contents/MacOS/TaskIsland"
