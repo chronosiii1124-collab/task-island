@@ -5,7 +5,7 @@ import ApplicationServices
 import SwiftUI
 
 enum JumpResult {
-    case located, windowOnly, unavailable, details, failed
+    case located, requested, windowOnly, unavailable, details, failed
 }
 
 enum JobTarget {
@@ -35,7 +35,17 @@ enum JobTarget {
         case .codex(let id):
             let url=Self.codexLink(id)
             guard let app=ns.urlForApplication(toOpen:url),Bundle(url:app)?.bundleIdentifier=="com.openai.codex" else { return .failed }
-            return ns.open(url) ? .located : .failed
+            guard ns.open(url) else {return .failed}
+            guard AXIsProcessTrusted() else {return .requested}
+            for delay:UInt64 in [120,240,450,650] {
+                try? await Task.sleep(nanoseconds:delay*1_000_000)
+                guard !Task.isCancelled else {return .requested}
+                guard let front=ns.frontmostApplication,front.bundleIdentifier=="com.openai.codex" else {continue}
+                let pid=front.processIdentifier
+                let selection=await Task.detached {TaskSelection.read(pid:pid,program:"Codex")}.value
+                if !Task.isCancelled,front.isActive,selection?.confirmsCodex(id)==true {return .located}
+            }
+            return .requested
         case .conversation(let app,let job):
             return await ConversationNavigation.reveal(job,in:app)
         case .details:return .details
@@ -255,7 +265,114 @@ enum ConversationNavigation {
         guard targets.count==1,let (node,window,_)=targets.first else {return nil}
         return (node,window)
     }
+    // Only accept the desktop client's local conversation route. Query parameters
+    // carry project identifiers and must never be mistaken for the conversation.
+    static func agID(_ raw:String)->UUID? {
+        guard let url=URLComponents(string:raw),["http","https"].contains(url.scheme),
+              ["127.0.0.1","localhost","::1","[::1]"].contains(url.host),
+              url.user==nil,url.password==nil else {return nil}
+        let parts=url.path.split(separator:"/")
+        guard parts.count==2,parts[0]=="c" else {return nil}
+        return UUID(uuidString:String(parts[1]))
+    }
+    private static func agURL(_ element:AXUIElement)->UUID? {
+        for key in [kAXURLAttribute,kAXDocumentAttribute] {
+            let data=attr(element,key)
+            if let raw=(data as? URL)?.absoluteString ?? data as? String,let id=agID(raw){return id}
+        }
+        return nil
+    }
+    private struct AGPage {
+        var current:UUID?
+        var sidebar=false
+        var toggle=[AXUIElement]()
+        var links=[AXUIElement]()
+        var complete=true
+    }
+    // Only inspect the shell of the web view and the conversation links in its sidebar.
+    // Skip all message, composer, document and menu subtrees.
+    private static func agPage(_ window:AXUIElement,_ wanted:UUID)->AGPage {
+        var page=AGPage()
+        var queue=[(window,0,false,false)],seen=Set<AXUIElement>(),i=0
+        let end=ProcessInfo.processInfo.systemUptime+0.55
+        while i<queue.count {
+            guard i<1000,ProcessInfo.processInfo.systemUptime<end else {page.complete=false;break}
+            let (node,depth,inside,web)=queue[i];i+=1
+            guard seen.insert(node).inserted,let role=attr(node,kAXRoleAttribute) as? String else {continue}
+            if role=="AXWebArea" {
+                if let id=agURL(node) {page.current=id}
+            }
+            if role=="AXLink" {
+                if inside && agURL(node)==wanted {page.links.append(node)}
+                continue
+            }
+            if web && !inside && role=="AXButton" && depth<=10 {
+                let labels=[kAXTitleAttribute,kAXDescriptionAttribute].compactMap{attr(node,$0) as? String}
+                if labels.contains(where:{["切换侧边栏","toggle sidebar","显示侧边栏","show sidebar"].contains($0.lowercased())}) {
+                    page.toggle.append(node)
+                }
+                continue
+            }
+            guard ["AXWindow","AXWebArea","AXGroup","AXSplitGroup","AXScrollArea","AXList","AXOutline","AXRow","AXCell"].contains(role) else {continue}
+            var nav=inside
+            if web && !inside && role=="AXGroup" {
+                let labels=[kAXDescriptionAttribute,kAXTitleAttribute,kAXIdentifierAttribute].compactMap{attr(node,$0) as? String}
+                nav=labels.contains{["sidebar","侧边栏","会话列表","conversation-list"].contains($0.lowercased())}
+                if nav {page.sidebar=true}
+                if !nav && depth>=10 {continue}
+            }
+            if let kids=attr(node,kAXChildrenAttribute) as? [AXUIElement] {
+                // Native wrapper depth varies across releases. Count from the web root.
+                let root=role=="AXWebArea"
+                queue+=kids.map{($0,root ? 1 : depth+1,nav,root || web)}
+            }
+        }
+        return page
+    }
+    @MainActor private static func revealAG(_ job:Job,in app:NSRunningApplication) async ->JumpResult {
+        guard let wanted=job.conversationID,AIProgram.identify(app.bundleIdentifier) == .antigravity,
+              !Task.isCancelled,!app.isTerminated else {return .unavailable}
+        _=restore(job,in:app)
+        var expanded=false,pressed=false,wasActive=false,reopened=false
+        for delay:UInt64 in [70,120,190,260,360,500,650,800] {
+            try? await Task.sleep(nanoseconds:delay*1_000_000)
+            guard !Task.isCancelled,!app.isTerminated else {return .unavailable}
+            if wasActive && !app.isActive {return .unavailable}
+            if !reopened && (!app.isActive || !DeepSeekNavigation.visible(app)),delay>=120,let path=app.bundleURL {
+                reopened=true
+                let config=NSWorkspace.OpenConfiguration()
+                config.activates=true;config.createsNewApplicationInstance=false;config.promptsUserIfNeeded=false
+                _=try? await NSWorkspace.shared.openApplication(at:path,configuration:config)
+                continue
+            }
+            guard app.isActive else {continue}
+            wasActive=true
+            guard AXIsProcessTrusted() else {return .windowOnly}
+            let windows=appWindows(app)
+            if windows.count==1 && attr(windows[0],kAXMinimizedAttribute) as? Bool == true {raise(windows[0]);continue}
+            let pages=windows.map{($0,agPage($0,wanted))}
+            guard !Task.isCancelled,app.isActive else {return .unavailable}
+            let showing=pages.filter{$0.1.current==wanted}
+            if showing.count==1,let window=showing.first?.0 {
+                if attr(window,kAXMinimizedAttribute) as? Bool == true || (windows.count>1 && attr(window,kAXMainAttribute) as? Bool != true) {raise(window);continue}
+                if DeepSeekNavigation.visible(app) {return .located}
+            }
+            if pressed || pages.isEmpty || !pages.allSatisfy({$0.1.complete}) {continue}
+            let matches=pages.filter{!$0.1.links.isEmpty}
+            if matches.count==1,let pair=matches.first,pair.1.links.count==1,let node=pair.1.links.first {
+                if attr(pair.0,kAXMinimizedAttribute) as? Bool == true || (windows.count>1 && attr(pair.0,kAXMainAttribute) as? Bool != true){raise(pair.0);continue}
+                guard agURL(node)==wanted,app.isActive,!Task.isCancelled else {return .windowOnly}
+                pressed=AXUIElementPerformAction(node,kAXPressAction as CFString) == .success
+            } else if !expanded,delay>=120,pages.count==1,let page=pages.first?.1,!page.sidebar,
+                      page.toggle.count==1,let toggle=page.toggle.first {
+                expanded=true
+                _=AXUIElementPerformAction(toggle,kAXPressAction as CFString)
+            }
+        }
+        return app.isActive && DeepSeekNavigation.visible(app) ? .windowOnly : .unavailable
+    }
     @MainActor static func reveal(_ job:Job,in app:NSRunningApplication,alreadyVisible:Bool=false) async -> JumpResult {
+        if job.turnApp == .antigravity {return await revealAG(job,in:app)}
         guard !Task.isCancelled,alreadyVisible || restore(job,in:app) else {return .unavailable}
         // Dock 还原时辅助功能树可能暂时为空。只重试读取，绝不重复按侧栏。
         var wasActive=alreadyVisible

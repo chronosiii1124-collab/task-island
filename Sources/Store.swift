@@ -8,9 +8,33 @@ final class Store:ObservableObject {
     @Published var jobs:[Job]=[] {
         didSet {reconcileCompletions()}
     }
+    @Published private(set) var preferencesIssue=false
+    func diagnosticSummary()->String {
+        let version=Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "测试"
+        var lines=["任务岛 Mac "+version,"辅助功能 "+(accessOK ? "可用":"不可用"),
+                   "来源偏好 "+(preferencesIssue ? "读写异常":"未发现错误")]
+        for app in AIProgram.allCases {
+            let enabled=sources(for:app).contains{$0.enabled}
+            let rows=jobs.filter{$0.program==app.name}
+            let count=rows.filter{$0.phase == .running}.count
+            let result=rows.filter{$0.phase.result}.count
+            let probe=probes[app.name]
+            let state=probe?.outcome?.text ?? (probe == nil ? "未启动":"未确认结束")
+            lines.append(app.name+" · 直接启用 "+(enabled ? "是":"否")+" · 运行 "+String(count)+" · 结束 "+String(result))
+            lines.append("自检 "+state+" · 见到运行 "+(probe?.sawRunning == true ? "是":"否")+" · 信号中断 "+(probe?.lost == true ? "是":"否"))
+        }
+        return lines.joined(separator:"\n")
+    }
     @Published var watches:[Watch] {
         didSet {
-            if let data=try? JSONEncoder().encode(watches) { readStorage.set(data,forKey:"watches") }
+            if let old=readStorage.object(forKey:"watches"),
+               (old as? Data).flatMap({try? JSONDecoder().decode([Watch].self,from:$0)})==nil {
+                preferencesIssue=true
+                return
+            }
+            guard let data=try? JSONEncoder().encode(watches) else {preferencesIssue=true;return}
+            readStorage.set(data,forKey:"watches")
+            preferencesIssue=readStorage.data(forKey:"watches") != data
         }
     }
     @Published var tab=0
@@ -123,7 +147,7 @@ final class Store:ObservableObject {
         return completed.first{$0.runKey==notice.job.runKey}
     }
     @discardableResult private func rememberOpened(_ rows:[Job])->Bool {
-        let unread=rows.filter{viewed[$0.openedKey]==nil}
+        let unread=rows.filter{$0.phase != .running && viewed[$0.openedKey]==nil}
         guard !unread.isEmpty else {return false}
         var next=viewed
         for current in unread {
@@ -375,7 +399,10 @@ final class Store:ObservableObject {
         let cutoff=Date().timeIntervalSince1970-86400
         viewed=saved.filter{$0.value>=cutoff}
         let canWatch=Self.validWorkspace(Locations.workspace)
-        let savedWatches=readStorage.data(forKey:"watches").flatMap {try? JSONDecoder().decode([Watch].self,from:$0)} ?? []
+        let stored=readStorage.data(forKey:"watches")
+        let decoded=stored.flatMap {try? JSONDecoder().decode([Watch].self,from:$0)}
+        preferencesIssue=readStorage.object(forKey:"watches") != nil && decoded == nil
+        let savedWatches=decoded ?? []
         watches=savedWatches.filter {
             $0.kind == .manual || $0.kind == .demo ||
                 (canWatch && $0.kind == .program && AIProgram.identify($0.bundleID) != nil)

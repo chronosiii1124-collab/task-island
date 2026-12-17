@@ -174,7 +174,7 @@ private struct GeneralSettings:View {
                     Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:42,height:42)
                     VStack(alignment:.leading,spacing:4) {
                         Text("关于任务岛").fontWeight(.medium)
-                        Text("2.3.5 · 预览版    作者 LWQ").hint()
+                        Text("2.3.6 · 预览版    作者 LWQ").hint()
                     }
                     Spacer(minLength:0)
                     Button("在访达中显示"){NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])}
@@ -210,8 +210,9 @@ struct ProgramPicker:View {
 struct ProgramSection:View {
     @ObservedObject var store:Store
     let group:ProgramGroup
+    var searching=false
     var body:some View {
-        let collapsed=store.folded.contains(group.name)
+        let collapsed = !searching && store.folded.contains(group.name)
         VStack(spacing:4) {
             HStack(spacing:6) {
                 Button {
@@ -224,8 +225,8 @@ struct ProgramSection:View {
                         Spacer(minLength:0)
                         Text(group.counts).font(.system(size:10.5,weight:.regular)).foregroundStyle(sub).lineLimit(1).minimumScaleFactor(0.85)
                     }.frame(height:24).contentShape(Rectangle())
-                }.buttonStyle(.plain).help(collapsed ? "展开该软件的任务" : "收起该软件的任务")
-                CleanResults(store:store,name:group.name)
+                }.buttonStyle(.plain).disabled(searching).help(collapsed ? "展开该软件的任务" : "收起该软件的任务")
+                if !searching {CleanResults(store:store,name:group.name)}
                 if !["体验","手动"].contains(group.name) {
                     Button{store.createInProgram(group.name)} label:{
                         Image(systemName:"plus").font(.system(size:10,weight:.semibold)).foregroundStyle(accent)
@@ -250,8 +251,12 @@ struct ProgramSection:View {
 struct TaskList:View {
     @ObservedObject var store:Store
 
+    private typealias SearchValue<T> = SwiftUI.State<T>
+    @SearchValue private var search=""
     var body:some View {
-        let groups=store.programGroups
+        let query=search.trimmingCharacters(in:.whitespacesAndNewlines)
+        let groups=query.isEmpty ? store.programGroups : ProgramGroup.collect(jobs:store.filtered.filter{TaskLookup.matches($0,query)},watches:[],states:[:],includeIdle:false)
+
         let scope=store.scoped
         let counts=[scope.count,scope.filter{$0.phase == .running}.count,scope.filter{[Phase.failed,.waiting,.unknown].contains($0.phase)}.count,scope.filter{$0.phase == .done}.count]
         let allCollapsed=groups.allSatisfy{store.folded.contains($0.name)}
@@ -270,7 +275,7 @@ struct TaskList:View {
                     }.buttonStyle(.plain)
                 }
                 Spacer(minLength:0)
-                if groups.count>1 {
+                if query.isEmpty && groups.count>1 {
                     Button {
                         if allCollapsed {store.folded.removeAll()} else {store.folded=Set(groups.map(\.name))}
                     } label: {
@@ -284,6 +289,8 @@ struct TaskList:View {
                         .frame(width:18,height:22).contentShape(Rectangle())
                 }.buttonStyle(.plain).help("刷新")
             }.padding(.horizontal,14).frame(height:36,alignment:.top)
+            TextField("搜索任务、对话、项目或软件",text:$search)
+                .textFieldStyle(.roundedBorder).padding(.horizontal,14).padding(.bottom,6)
             ScrollView {
                 LazyVStack(spacing:9) {
                     if !store.error.isEmpty {
@@ -291,7 +298,8 @@ struct TaskList:View {
                     }
                     if groups.isEmpty {
                         VStack(spacing:9) {
-                            if store.filter==0 && (!store.jobs.isEmpty || store.watches.contains(where:{$0.enabled && ($0.kind == .project || $0.kind == .program)})) {
+                            if !query.isEmpty {Text("当前筛选下没有匹配任务").hint()}
+                            else if store.filter==0 && (!store.jobs.isEmpty || store.watches.contains(where:{$0.enabled && ($0.kind == .project || $0.kind == .program)})) {
                                 Text("暂无新任务").font(.system(size:12)).foregroundStyle(sub)
                             } else if store.filter==0 {
                                 Text("开始跟进第一项任务").font(.system(size:13,weight:.semibold))
@@ -305,7 +313,7 @@ struct TaskList:View {
                             }
                         }.frame(maxWidth:.infinity).padding(.vertical,15)
                     } else {
-                        ForEach(groups) { group in ProgramSection(store:store,group:group) }
+                        ForEach(groups) { group in ProgramSection(store:store,group:group,searching:!query.isEmpty) }
                     }
                 }.padding(.horizontal,10).padding(.bottom,12)
             }

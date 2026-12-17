@@ -320,6 +320,21 @@ enum ProgramName {
     }
 }
 
+enum TaskLookup {
+    static func software(_ name:String,_ query:String)->Bool {
+        let aliases=["Antigravity":"反重力","DeepSeek Harness":"DSH 深度求索","Codex":"OpenAI"]
+        let text=name+" "+(aliases[name] ?? "")
+        return query.isEmpty || text.localizedCaseInsensitiveContains(query)
+    }
+    static func matches(_ job:Job,_ query:String)->Bool {
+        query.split(whereSeparator:{$0.isWhitespace}).allSatisfy { part in
+            let term=String(part)
+            return software(job.program,term) || job.displayName.localizedCaseInsensitiveContains(term)
+                || (job.nativeProject ?? "").localizedCaseInsensitiveContains(term)
+        }
+    }
+}
+
 struct ProgramGroup:Identifiable {
     let name:String
     let jobs:[Job]

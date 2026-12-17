@@ -64,6 +64,9 @@ struct TaskSelection {
               name.count>=2,name.count<24,name != "主聊天" else {return nil}
         return TaskSelection(program:"Muse",links:[],label:name)
     }
+    func confirmsCodex(_ thread:UUID)->Bool {
+        program=="Codex" && !links.isEmpty && links.allSatisfy{UUID(uuidString:$0)==thread}
+    }
     var fingerprint:Int {
         var h=Hasher()
         h.combine(program);h.combine(links)
@@ -137,6 +140,10 @@ struct TaskSelection {
                 let raw=attr(node,key)
                 guard let value=(raw as? URL)?.absoluteString ?? raw as? String,
                       value.count>=36,value.count<=2048 else {continue}
+                if program==AIProgram.antigravity.name {
+                    if let id=ConversationNavigation.agID(value) {ids.append(id.uuidString)}
+                    continue
+                }
                 // 只保留 UUID，不保留网址、路径或查询参数。
                 let pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
                 if let range=value.range(of:pattern,options:.regularExpression),

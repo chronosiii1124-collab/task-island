@@ -12,6 +12,8 @@ struct AddWatch:View {
     @ViewState private var program=""
     @ViewState private var name=""
     @ViewState private var issue=""
+    @ViewState private var softwareQuery=""
+    @ViewState private var copied=""
     @ViewState private var candidate:URL?
     @ViewState private var editing:Watch?
     func pickRoot(){
@@ -122,7 +124,10 @@ struct AddWatch:View {
                         }
                         Text("开启后将在本机读取会话记录，再按目录筛选。记录可能含正文，DeepSeek 也会先打开其他项目的近期记录。请使用测试数据。").hint()
                         if !store.accessOK && store.watches.contains(where:{$0.enabled && ($0.usesControls || $0.supplementsControls || AIProgram.identify($0.bundleID) == .dsh || AIProgram.identify($0.bundleID) == .antigravity)}) {accessButton}
-                        ForEach(AIProgram.allCases,id:\.rawValue) { app in
+                        TextField("搜索 AI 软件，例如反重力、DSH",text:$softwareQuery).textFieldStyle(.roundedBorder)
+                        let matches=AIProgram.allCases.filter{TaskLookup.software($0.name,softwareQuery.trimmingCharacters(in:.whitespacesAndNewlines))}
+                        if matches.isEmpty {Text("没有匹配的软件").hint()}
+                        ForEach(matches,id:\.rawValue) { app in
                             if app != .antigravity {Divider()}
                             aiRow(app)
                             checkLine(app.name)
@@ -149,6 +154,15 @@ struct AddWatch:View {
                 }.card(14)
                 if !remaining.isEmpty {
                     Text("手动与体验任务 · \(remaining.count)").font(.system(size:13,weight:.semibold)).padding(.top,5)
+                }
+                if store.preferencesIssue {Text("来源设置读写异常，已保留原记录。").foregroundStyle(amber)}
+                HStack {
+                    Button("复制脱敏诊断"){
+                        let board=NSPasteboard.general
+                        board.clearContents()
+                        copied=board.setString(store.diagnosticSummary(),forType:.string) ? "已复制，不含路径和标题":"复制失败"
+                    }
+                    Text(copied).hint()
                 }
                 ForEach(remaining) { w in
                     HStack(spacing:9) {

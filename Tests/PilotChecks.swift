@@ -50,6 +50,8 @@ private final class FakeVault:ReceiverVault {
         precondition(middle.jobs.count==1 && middle.jobs[0].percent==50 && end.jobs[0].phase == .done)
         store.jobs=middle.jobs
         _=store.noticesForCurrentJobs()
+        store.markViewed(middle.jobs[0])
+        precondition(!store.hasViewed(middle.jobs[0]))
         store.jobs=end.jobs
         let events=store.noticesForCurrentJobs()
         precondition(events.count==1 && store.noticesForCurrentJobs().isEmpty)
@@ -106,7 +108,21 @@ private final class FakeVault:ReceiverVault {
         let id=UUID()
         var job=Job(id:"codex-turn-"+id.uuidString,source:"LocalOnly",title:"PrivateTitle",phase:.done,start:now-3,updated:now,origin:id,localName:"LocalOnly",nativeProject:"SecretProject")
         if case .codex(let actual)=store.target(job) {precondition(actual==id)} else {fatalError()}
+        let origin="https://127.0.0.1:45678"
+        let path="/c/"+id.uuidString
+        precondition(ConversationNavigation.agID(origin+path+"?project="+UUID().uuidString)==id)
+        for bad in [origin+"/?project="+id.uuidString,origin+path+"/extra","https://example.org"+path,"https://localhost@example.org"+path] {
+            precondition(ConversationNavigation.agID(bad)==nil)
+        }
+        precondition(TaskLookup.matches(job,"localonly secretproject") && !TaskLookup.matches(job,"other"))
+        precondition(TaskLookup.software(AIProgram.antigravity.name,"反重力") && TaskLookup.software(AIProgram.dsh.name,"dsh"))
+        precondition(TaskSelection(program:"Codex",links:[id.uuidString],label:nil).confirmsCodex(id))
+        precondition(!TaskSelection(program:"Codex",links:[id.uuidString,UUID().uuidString],label:nil).confirmsCodex(id))
         store.jobs=[job]
+        precondition(store.route(job,result:.requested,fromIsland:true) == .hint && !store.hasViewed(job))
+        let summary=store.diagnosticSummary()
+        precondition(!["PrivateTitle","LocalOnly","SecretProject",id.uuidString].contains(where:summary.contains))
+        print("PASS · precise routes, pending navigation, local search, diagnostic redaction")
         precondition(store.route(job,result:.windowOnly,fromIsland:true) == .hint && !store.hasViewed(job))
         precondition(store.route(job,result:.located,fromIsland:true) == .source && store.hasViewed(job))
         print("PASS · Codex target, successful jump hides, window-only preserves unread")
@@ -138,6 +154,13 @@ private final class FakeVault:ReceiverVault {
         print("PASS · Bark disabled by default, lock confirmation, 16 allowlisted messages, no progress, removal (mock only)")
         try CodexChecks.verify(home:fakeHome)
         try AntigravityChecks.verify(home:fakeHome)
+        let damaged=Data([0,1,2])
+        defaults.set(damaged,forKey:"watches")
+        let recovered=Store(readStorage:defaults,iPhone:deliver)
+        precondition(recovered.preferencesIssue)
+        recovered.watches=[]
+        precondition(defaults.data(forKey:"watches")==damaged)
+        print("PASS · unreadable sources preserved")
         NativeChecks.verify()
         print("PILOT CHECKS COMPLETE")
     }

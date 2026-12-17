@@ -2,13 +2,21 @@
 
 在 Mac 上同时用几个 AI 工作时，把「还在跑」「等你选择」「本轮结束」放到一处。你可以切去做别的事，等任务岛提醒你回来。
 
-**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.3.5 预览版
+**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.3.6 预览版
 
-**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.5-macos-preview.1/TaskIsland-2.3.5-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.5-macos-preview.1/TaskIsland-2.3.5-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.5-macos-preview.1/TaskIsland-2.3.5-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
+**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.6-macos-preview.1/TaskIsland-2.3.6-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.6-macos-preview.1/TaskIsland-2.3.6-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.3.6-macos-preview.1/TaskIsland-2.3.6-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
 
 > 预览版使用临时签名，尚未通过 Apple 公证。macOS 可能会拦截安装。开发者可[从源码构建](#从源码构建)。
 
 ![三款 AI 正在处理不同任务，鼠标移到悬浮条后展开任务列表。模拟演示。](docs/running.jpg)
+
+## 2.3.6 更新与升级
+
+- 在「添加来源」搜索软件，在任务列表按任务、对话、项目名或软件筛选。可以用空格组合关键词。
+- 点击反重力任务时可自动展开侧栏，核对会话后再标记已读。Codex 打开请求尚未得到确认时保留提醒。
+- 查看进行中的任务不会提前消耗完成提醒。来源设置读写异常时会提示，可在「添加来源」复制脱敏诊断。
+
+**从公开版 2.3.5 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.5-macos-preview.1)下载。
 
 ## 少切几次窗口
 
@@ -24,11 +32,11 @@
 | Mac | 预览版。选择 macOS 的 DMG 或配套源码 ZIP |
 | Windows | 测试中，暂未开放下载 |
 
-在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.5-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。附件中的 60 秒演示有中文字幕，使用模拟任务和锁屏画面。
+在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.6-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。附件中的 60 秒演示有中文字幕，使用模拟任务和锁屏画面。
 
 遇到系统拦截请停止安装，保留系统保护设置。参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
 
-1. 打开 DMG，将「任务岛」拖到「应用程序」，再双击启动。已有同名程序时请先核对版本，避免覆盖。
+1. 打开 DMG，将「任务岛」拖到「应用程序」，再双击启动。已有公开预览版的用户请按上面的升级步骤操作。
 2. 在「添加来源」点 **试跑 30 秒**。无需真实 AI、手机绑定或辅助功能授权。
 3. 选择不含敏感文件的测试目录，勾选正在使用的软件。在该目录新建一轮对话，观察任务是否出现。
 
@@ -71,7 +79,7 @@ open -R ".build/任务岛.app"
 | Antigravity（反重力） | 识别进行中和本轮结束的会话 |
 | DeepSeek Harness | 读取本地任务记录，点击后尝试在侧栏定位原对话 |
 
-暂不包含 Muse。第三方软件更新、记录格式变化或权限不足可能影响识别。定位时请打开来源软件并展开对话列表。如果只能恢复窗口，提醒会保留。更多操作见[使用说明](使用说明.txt)。
+暂不包含 Muse。第三方软件更新、记录格式变化或权限不足可能影响识别。定位时请打开来源软件，确保目标会话在侧栏列表中。如果只能恢复窗口，提醒会保留。更多操作见[使用说明](使用说明.txt)。
 
 ## 作者与许可
 

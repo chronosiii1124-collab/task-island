@@ -45,6 +45,9 @@ extension Store {
             markViewed(job)
             leaveViewedDetail()
             return .source
+        case .requested:
+            navigationHint="已请求打开，待确认"
+            return .hint
         case .windowOnly,.unavailable:
             if result == .windowOnly && job.isConversation && !accessOK {
                 navigationHint="定位需授权"
