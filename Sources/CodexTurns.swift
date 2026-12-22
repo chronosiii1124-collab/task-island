@@ -17,12 +17,18 @@ final class CodexTurns {
         let asynchronous:Bool
     }
     private struct Snapshot {
+        var bytes:UInt64=0
         var size:UInt64
         var modified:Date
         var start:Edge?
         var result:Edge?
         var question:Question?
     }
+    private struct Scope:Equatable {
+        let folders:Set<String>, all:Bool, workspace:URL, root:URL?, paused:Set<String>
+    }
+    private var scopeKey:Scope?
+    private var active=[UUID:Job]()
     private var cache=[URL:Snapshot]()
     private let directory:URL
     private let formatter=ISO8601DateFormatter()
@@ -86,7 +92,7 @@ final class CodexTurns {
     // Long tool results or compaction can put the start outside the last block.
     // Locate the newest start in bounded chunks, without building the whole log in memory.
     private static let chunk:UInt64=4*1024*1024
-    private static let lookback:UInt64=64*1024*1024
+    // 64 MiB is a diagnostic threshold only. Read backward to the latest start.
     private static let startMarker=Data(#""payload":{"type":"task_started","#.utf8)
     private func replayFrom(_ file:FileHandle, floor:UInt64, size:UInt64) throws ->UInt64 {
         guard size-floor>Self.chunk else {return floor}
@@ -111,21 +117,29 @@ final class CodexTurns {
         }
         return floor
     }
+    // Codex can switch the indexed log to …-<thread>_<uuid>.jsonl mid-conversation.
+    // The first ID still identifies the thread. Never follow an unindexed sibling.
+    private static func matchesRollout(_ name:String,thread:UUID)->Bool {
+        let ext=".jsonl"
+        guard name.hasPrefix("rollout-"),name.lowercased().hasSuffix(ext) else {return false}
+        let parts=name.dropLast(ext.count).split(separator:"_",maxSplits:1,omittingEmptySubsequences:false)
+        guard parts[0].lowercased().hasSuffix("-"+thread.uuidString.lowercased()) else {return false}
+        return parts.count==1 || (parts[1].utf8.count==36 && UUID(uuidString:String(parts[1])) != nil)
+    }
     private func snapshot(_ url:URL,thread:UUID) throws ->Snapshot {
         let root=directory.appendingPathComponent("sessions",isDirectory:true)
         guard url.path.hasPrefix(root.path+"/"),url.standardizedFileURL.path==url.path,
               url.resolvingSymlinksInPath().path==url.path,
-              url.lastPathComponent.hasPrefix("rollout-"),
-              url.lastPathComponent.lowercased().hasSuffix("-"+thread.uuidString.lowercased()+".jsonl") else {throw SourceError.unavailable}
+              Self.matchesRollout(url.lastPathComponent,thread:thread) else {throw SourceError.unavailable}
         let info=try url.resourceValues(forKeys:[.fileSizeKey,.contentModificationDateKey,.isRegularFileKey,.isSymbolicLinkKey])
         guard info.isRegularFile==true,info.isSymbolicLink==false,let count=info.fileSize,let modified=info.contentModificationDate else {throw SourceError.unavailable}
         let size=UInt64(count)
         if let old=cache[url],old.size==size,old.modified==modified {return old}
         let file=try FileHandle(forReadingFrom:url)
         defer {try? file.close()}
-        let minimum=size>Self.lookback ? size-Self.lookback : 0
+        let minimum:UInt64=0
         let prior=cache[url].flatMap{$0.size<size && $0.size>=minimum ? $0 : nil}
-        var value=Snapshot(size:size,modified:modified,start:prior?.start,result:prior?.result,question:prior?.question)
+        var value=Snapshot(bytes:size,size:size,modified:modified,start:prior?.start,result:prior?.result,question:prior?.question)
         func consume(_ line:Data.SubSequence) {
             guard let change=edge(line) else {
                 if line.prefix(112).range(of:Self.response) != nil {updateQuestion(line,in:&value)}
@@ -143,7 +157,6 @@ final class CodexTurns {
             }
         }
         var offset=try replayFrom(file,floor:prior?.size ?? minimum,size:size)
-        var skip=prior == nil && offset==minimum && minimum>0
         try file.seek(toOffset:offset)
         var pending=Data()
         value.size=offset
@@ -153,7 +166,7 @@ final class CodexTurns {
             while pos<block.endIndex {
                 let end=block[pos...].firstIndex(of:10) ?? block.endIndex
                 let part=block[pos..<end]
-                if !skip {
+                do {
                     if pending.isEmpty && end<block.endIndex {consume(part)}
                     else {
                         // Across a block boundary keep only the header and call-id tail.
@@ -164,7 +177,6 @@ final class CodexTurns {
                     }
                 }
                 guard end<block.endIndex else {break}
-                skip=false
                 pos=end+1
                 // Resume at a line boundary. Never accept a partially written event.
                 value.size=offset+UInt64(pos)
@@ -174,7 +186,21 @@ final class CodexTurns {
         return value
     }
 
-    func reset(){cache.removeAll()}
+    func reset(){cache.removeAll(); active.removeAll(); scopeKey=nil}
+    private func retain(_ ids:Set<UUID>,into sample:inout Sample,health:inout CodexHealth) {
+        for id in ids {
+            guard var job=active[id],!sample.jobs.contains(where:{$0.origin==id}) else {continue}
+            job.phase = .unknown
+            job.questionAt=nil
+            sample.jobs.append(job)
+            health.retained+=1
+        }
+    }
+    func indexFailure(into sample:inout Sample) {
+        var h=CodexHealth(indexFailed:true)
+        retain(Set(active.keys),into:&sample,health:&h)
+        sample.health=h
+    }
     // Match the indexed working directory, never enumerate a project or read its files.
     // SQL narrows the candidates. Check path components and symlinks before opening a rollout.
     static func inWorkspace(_ path:String,root:URL,paused:Set<String>)->Bool {
@@ -188,6 +214,10 @@ final class CodexTurns {
         return dir.standardizedFileURL.path==dir.path && dir.resolvingSymlinksInPath().path.hasPrefix(base+"/")
     }
     func collect(scope:Set<String>,allProjects:Bool=false,workspace:URL,root:URL?=nil,paused:Set<String>=[],now:Double,cutoff:Double,into sample:inout Sample) throws -> String {
+        let key=Scope(folders:scope,all:allProjects,workspace:workspace,root:root,paused:paused)
+        if key != scopeKey {reset();scopeKey=key}
+        var health=CodexHealth()
+        var uncertain=Set<UUID>()
         let file=directory.appendingPathComponent("state_5.sqlite")
         guard file.resolvingSymlinksInPath().path==file.path else {throw SourceError.unavailable}
         var db:OpaquePointer?
@@ -229,20 +259,27 @@ final class CodexTurns {
             let rc=sqlite3_step(stmt)
             if rc==SQLITE_DONE {break}
             guard rc==SQLITE_ROW else {throw SourceError.unavailable}
-            guard let thread=UUID(uuidString:text(0)),text(1).hasPrefix("/") else {continue}
+            guard let thread=UUID(uuidString:text(0)) else {health.invalid+=1;continue}
             let cwd=text(5)
             if !allProjects && !scope.contains(cwd) && !links.contains(text(0)) {
                 guard let root,Self.inWorkspace(cwd,root:root,paused:paused) else {continue}
             }
+            guard text(1).hasPrefix("/") else {health.invalid+=1;uncertain.insert(thread);continue}
             let seen=sqlite3_column_int(stmt,4)==1 ? UUID(uuidString:text(3)) : nil
             let project=scope.contains(cwd) || !links.contains(text(0)) ?
                 Job.folderProject(cwd,workspace:workspace,home:directory.deletingLastPathComponent(),tree:!allProjects && !scope.contains(cwd)) : nil
             rows.append((thread,URL(fileURLWithPath:text(1)),text(2),seen,Job.displayModel(text(6)),project))
         }
         var next=[URL:Snapshot](),matched=Set<String>(),turns=[Job]()
-        var incomplete=rows.count>64
+        health.capped=rows.count>64
+        if health.capped {uncertain.formUnion(active.keys)}
         for (thread,url,name,seen,model,folderProject) in rows.prefix(64) {
-            guard let snap=try? snapshot(url,thread:thread) else {incomplete=true;continue}
+            uncertain.insert(thread)
+            health.scanned+=1
+            guard Self.matchesRollout(url.lastPathComponent,thread:thread) else {health.rejected+=1;continue}
+            guard let snap=try? snapshot(url,thread:thread) else {health.unreadable+=1;continue}
+            health.maxBytes=max(health.maxBytes,snap.bytes)
+            if snap.bytes>64*1048576 {health.large+=1}
             next[url]=snap
             // Idle conversations only: a follow-up message should not wait for the 2s poll.
             // Observe no more than eight recent logs. Drop the watch once generation starts.
@@ -250,12 +287,14 @@ final class CodexTurns {
                 sample.idleCodexLogs.append(url)
             }
             guard let start=snap.start,start.at>0,start.at<=now+5 else {
-                if snap.result==nil {incomplete=true}
+                if snap.result==nil || active[thread] != nil {health.missingStart+=1}
                 continue
             }
             let question=snap.question
             let last=snap.result ?? question.map{Edge(turn:start.turn,at:$0.at,phase:.waiting)} ?? start
-            guard last.at<=now+5,last.phase.active || last.at>=cutoff else {continue}
+            guard last.at<=now+5 else {health.invalid+=1;continue}
+            uncertain.remove(thread)
+            guard last.phase.active || last.at>=cutoff else {continue}
             let upper=last.phase.active ? now : last.at
             let overlap=hubs.filter{$0.origin==thread && $0.start>=start.at.rounded(.down) && $0.start<=upper}
             let latest=overlap.max{$0.start<$1.start}
@@ -276,7 +315,13 @@ final class CodexTurns {
         cache=next
         sample.jobs.removeAll{matched.contains($0.id)}
         sample.jobs+=turns
-        if incomplete {return "部分对话信号不可读 · 已保留项目检测"}
+        retain(uncertain,into:&sample,health:&health)
+        active=active.filter{uncertain.contains($0.key)}
+        for job in turns where job.phase.active {
+            if let id=job.origin {active[id]=job}
+        }
+        sample.health=health
+        if health.issue {return "部分对话信号不可读 · 已保留项目检测"}
         if !receipts {return "已连接 · 对话已读状态不可用"}
         if allProjects {return "已连接 · 全部本地项目"}
         return root == nil ? "已连接 · 会话与项目" : "已连接 · 含工作区子目录"

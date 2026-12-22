@@ -15,7 +15,21 @@ enum Locations {
 
 enum SourceError: Error { case unavailable }
 
+struct CodexHealth:Equatable {
+    var indexFailed=false
+    var maxBytes:UInt64=0
+    var large=0, retained=0
+    var scanned=0, rejected=0, unreadable=0, missingStart=0, invalid=0
+    var capped=false
+    var issue:Bool {indexFailed || capped || rejected+unreadable+missingStart+invalid>0}
+    var emptyText:String {issue ? "检测异常 · 重试中" : "暂无任务"}
+    var report:String {
+        if indexFailed {return "会话索引读取失败 · 待确认 \(retained)"}
+        return "最大日志 \(maxBytes/1048576) MiB · 超过 64 MiB \(large) · 待确认 \(retained) · 已查 \(scanned) · 编号异常 \(rejected) · 日志读取失败 \(unreadable) · 缺开始信号 \(missingStart) · 索引行异常 \(invalid) · 超扫描上限 \(capped ? "是":"否")"
+    }
+}
 struct Sample {
+    var health:CodexHealth?
     var jobs = [Job]()
     // 只在内存里用于监听文件变动，不传给界面和通知。
     var idleCodexLogs = [URL]()

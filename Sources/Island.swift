@@ -147,10 +147,11 @@ struct PetStrip:View {
             return job.clock(store.now).count>5 ? app.shortName : app.shortName+" 进行中"
         }
         if focus != nil {return count(store.active.count,"进行中")}
+        if store.waiting.contains(where:{$0.turnApp == .codex && $0.phase == .unknown}) {return "状态待确认"}
         if attention {return count(store.waiting.count,"待处理")}
         let unread=store.visibleJobs.filter{$0.phase.result}.count
         if unread>0 {return count(unread,"未读")}
-        return "暂无任务"
+        return store.emptyText
     }
     var chevron:String { store.expanded ? "chevron.down" : "chevron.up" }
     var accessibleName:String {

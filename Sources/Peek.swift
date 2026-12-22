@@ -260,7 +260,7 @@ struct PeekStrip:View {
             LazyVStack(spacing:0) {
                 if plan.groups.isEmpty {
                     HStack {
-                        Text(store.error.isEmpty ? "暂无任务" : "协作记录暂时不可读")
+                        Text(store.error.isEmpty ? store.emptyText : "协作记录暂时不可读")
                         Spacer()
                         Text("右键查看菜单").font(.system(size:10.5)).foregroundStyle(sub)
                     }.font(.system(size:12)).padding(.horizontal,7).frame(height:StripGeometry.header)

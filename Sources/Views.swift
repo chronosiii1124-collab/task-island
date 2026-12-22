@@ -183,7 +183,7 @@ private struct GeneralSettings:View {
                     Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:42,height:42)
                     VStack(alignment:.leading,spacing:4) {
                         Text("关于任务岛").fontWeight(.medium)
-                        Text("2.4.0 · 预览版    作者 LWQ").hint()
+                        Text("2.4.5 · 预览版    作者 LWQ").hint()
                     }
                     Spacer(minLength:0)
                     Button("在访达中显示"){NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])}

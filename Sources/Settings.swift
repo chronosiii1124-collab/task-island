@@ -161,12 +161,12 @@ struct AddWatch:View {
                 }
                 if store.preferencesIssue {Text("来源设置读写异常，已保留原记录。").foregroundStyle(amber)}
                 HStack {
-                    Button("复制脱敏诊断"){
+                    Button("复制故障信息"){
                         let board=NSPasteboard.general
                         board.clearContents()
                         copied=board.setString(store.diagnosticSummary(),forType:.string) ? "已复制，不含路径和标题":"复制失败"
                     }
-                    Text(copied).hint()
+                    Text(copied.isEmpty ? "不含对话、标题和路径" : copied).hint()
                 }
                 ForEach(remaining) { w in
                     HStack(spacing:9) {

@@ -2,21 +2,27 @@
 
 在 Mac 上同时用几个 AI 工作时，把「还在跑」「等你选择」「本轮结束」放到一处。你可以切去做别的事，等任务岛提醒你回来。
 
-**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.4.0 预览版
+**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.4.5 预览版
 
-**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
+**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.5-macos-preview.1/TaskIsland-2.4.5-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.5-macos-preview.1/TaskIsland-2.4.5-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
 
 > 预览版使用临时签名，尚未通过 Apple 公证。macOS 可能会拦截安装。开发者可[从源码构建](#从源码构建)。
 
 ![三款 AI 正在处理不同任务，鼠标移到悬浮条后展开任务列表。模拟演示。](docs/running.jpg)
 
-## 2.4.0 更新与升级
+## 2.4.5 更新与升级
+
+- 修复 Codex 切换双编号日志和长会话重新打开时可能漏掉任务的问题。
+- 已识别的活动会话暂时不可读时显示「待确认」，恢复后自动更新。其他可读会话继续显示。上次状态只保留在内存中。
+- 在「添加来源」点击「复制故障信息」，可查看日志大小、读取异常和待确认数量。内容不含对话正文、标题或路径。
+
+### 从旧版升级
 
 - 新装无需添加项目文件夹。打开 Codex、反重力或 DeepSeek Harness 的开关，即可从该软件的近期本地会话中识别跨目录任务。不会遍历硬盘。
 - 老用户继续使用原目录。如需切换，在「添加来源」点「全部项目」，切换会清除各软件单独指定的目录并暂停跟进。确认后重新打开需要的开关。
 - 在「连接手机」点入 Bark 设备码框，可用 ⌘V 粘贴，⌘A 全选。
 
-**从公开版 2.3.5 至 2.3.7 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.3.7-macos-preview.1)下载。
+**从公开版 2.3.5 至 2.4.0 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.4.0-macos-preview.1)下载。
 
 ## 少切几次窗口
 
@@ -32,11 +38,11 @@
 | Mac | 预览版。选择 macOS 的 DMG 或配套源码 ZIP |
 | Windows | 测试中，暂未开放下载 |
 
-在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.4.0-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。60 秒演示沿用旧版模拟画面，另附中文字幕文件。新版设置见下图。
+在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.4.5-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。60 秒演示沿用旧版模拟画面，中文字幕在 2.4.0 发行页。新版设置见下图。
 
 遇到系统拦截请停止安装，保留系统保护设置。参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
 
-1. 下载并打开 **TaskIsland-2.4.0-macOS.dmg**，将「任务岛」拖到「应用程序」，再从「应用程序」双击启动。已有公开预览版的用户请按上面的升级步骤操作。
+1. 下载并打开 **TaskIsland-2.4.5-macOS.dmg**，将「任务岛」拖到「应用程序」，再从「应用程序」双击启动。已有公开预览版的用户请按上面的升级步骤操作。
 2. 在「添加来源」点 **试跑 30 秒**。无需真实 AI、手机绑定或辅助功能授权。
 3. 在「添加来源」开启需要跟进的软件，发起新对话即可。新装默认覆盖全部本地项目。只想看一个目录时，请先点「仅跟进指定目录」。
 
@@ -49,7 +55,7 @@
 - **软件和任务分开搜。** 在「添加来源」搜软件名。在「任务管理」按任务、项目或软件名筛选当前列表，可用空格组合关键词。这里不检索历史对话正文。
 - **新开一轮对话。** 确认软件开关已打开，清空搜索词，切回「全部」。若使用指定目录，检查对话所属目录和软件的单独设置。Codex 可按需包含子目录。
 - **只打开窗口时**，先确认会话仍在来源软件的侧栏里。辅助功能授权可帮助定位对话，基础本地记录检测无需这项授权。
-- **反馈问题时**，可在「添加来源」点「复制脱敏诊断」。请勿提交设备码、原始会话文件或未遮挡的截图。
+- **反馈问题时**，可在「添加来源」点「复制故障信息」。请勿提交设备码、原始会话文件或未遮挡的截图。
 
 [完整使用说明](使用说明.txt) · [隐私与权限](PRIVACY.md)
 

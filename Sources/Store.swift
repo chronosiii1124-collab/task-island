@@ -9,6 +9,9 @@ final class Store:ObservableObject {
         didSet {reconcileCompletions()}
     }
     @Published private(set) var preferencesIssue=false
+    @Published private(set) var health:CodexHealth?
+    var emptyText:String {health?.emptyText ?? "暂无任务"}
+    private var lastIssue:(Double,CodexHealth)?
     func diagnosticSummary()->String {
         let version=Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "测试"
         var lines=["任务岛 Mac "+version,"辅助功能 "+(accessOK ? "可用":"不可用"),
@@ -19,9 +22,13 @@ final class Store:ObservableObject {
             let count=rows.filter{$0.phase == .running}.count
             let result=rows.filter{$0.phase.result}.count
             let probe=probes[app.name]
-            let state=probe?.outcome?.text ?? (probe == nil ? "未启动":"未确认结束")
+            let state=probe?.outcome?.text ?? (probe == nil ? "未启动":(probe?.sampling(now)==true ? "采样中":"未确认结束"))
             lines.append(app.name+" · 直接启用 "+(enabled ? "是":"否")+" · 运行 "+String(count)+" · 结束 "+String(result))
             lines.append("自检 "+state+" · 见到运行 "+(probe?.sawRunning == true ? "是":"否")+" · 信号中断 "+(probe?.lost == true ? "是":"否"))
+        }
+        lines.append("Codex · "+(health?.report ?? "未采样"))
+        if let (at,issue)=lastIssue, now-at<86400 {
+            lines.append("本次启动最近异常 · "+String(max(0,Int(now-at)))+" 秒前 · "+issue.report)
         }
         return lines.joined(separator:"\n")
     }
@@ -530,6 +537,8 @@ final class Store:ObservableObject {
         }
         rows += tracker.update(sample.observations,now:time)
         let states=tracker.states.merging(sample.aiStates){_,ai in ai}
+        if let h=sample.health,h.issue {lastIssue=(time,h)}
+        if health != sample.health {health=sample.health}
         if programStates != states {programStates=states}
         updateChecks(rows,time:time)
         jobs=sortedJobs(rows)

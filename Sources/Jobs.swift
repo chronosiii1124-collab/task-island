@@ -146,6 +146,7 @@ struct Job: Identifiable, Equatable, Codable {
     var isConversation:Bool {turnApp != nil || id.hasPrefix("ax-turn-")}
     var canDismissPending:Bool {phase == .waiting || phase == .unknown}
     var phaseLabel:String {
+        if phase == .unknown && turnApp == .codex {return "待确认"}
         if needsInput {return turnApp == .codex ? "等你选择" : "等你确认"}
         return isConversation && phase == .done ? "本轮结束" : phase.text
     }

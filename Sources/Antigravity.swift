@@ -51,7 +51,7 @@ final class LocalTurns {
                 if app == .antigravity {runningAntigravity.removeAll();pendingAntigravity.removeAll()}
                 continue
             }
-            if sources.contains(where:{$0.usesControls}) {continue}
+            if sources.contains(where:{$0.usesControls}) {if app == .codex {codex.reset()};continue}
             // 指定软件目录只替换它自己的本地会话范围，不切换其他软件。
             let explicit=Set(sources.compactMap{ $0.workFolder }.filter{$0.hasPrefix("/")})
             // nil is an explicit all-projects choice, never inferred from an empty set.
@@ -67,6 +67,7 @@ final class LocalTurns {
                         folders.remove(workspace.path)
                     }
                     if scope != nil && folders.isEmpty && !hubs.contains(where:{$0.origin != nil}) {
+                        codex.reset()
                         state="请先选择工作区或项目"
                     } else {
                         do {
@@ -76,6 +77,7 @@ final class LocalTurns {
                             state=try codex.collect(scope:folders,allProjects:scope == nil,workspace:workspace,root:followTree ? workspace : nil,paused:paused,
                                                     now:now,cutoff:cutoff,into:&sample)
                         } catch {
+                            codex.indexFailure(into:&sample)
                             state=projects.isEmpty ? "会话不可读 · 请检查 Codex 版本或工作区" : "会话不可读 · 仅跟进协作项目"
                         }
                     }
