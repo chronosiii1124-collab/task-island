@@ -42,16 +42,16 @@ sealed partial class Island {
             code=14;stage="首次配置";
             var welcome=new Welcome(test);
             try{welcome.VerifyLayout();}finally{welcome.Close();}
-            stage="四个设置页";
+            stage="五个设置页";
             setup=new Options(test,0);
-            foreach(var tab in new[]{0,1,2,3,2,0,3,1}){
+            foreach(var tab in new[]{0,1,2,3,4,2,0,3,1}){
                 setup.Go(tab);
                 var root=(FrameworkElement)setup.Content;
                 root.Measure(new Size(634,390));root.Arrange(new Rect(0,0,634,390));root.UpdateLayout();
             }
             stage="用量中心";
-            var reports=new UsageCenter(test);
-            try{reports.VerifyViews();}finally{reports.Close();}
+            setup.Go(4);
+            setup.MeterPage!.VerifyViews();
             code=15;stage="模拟任务与超时";
             double now=Monitor.Clock()+1;
             var a=new Job("local-1","Codex","示例对话","running",now,now,Turn:true);
@@ -83,7 +83,7 @@ sealed partial class Island {
             code=17;stage="三类搜索入口";
             setup.CheckSearch();
             code=0;
-            return "自检通过。已检查 SQLite、规则、四个设置页、三类搜索入口、进度文字与两条模拟提醒。配置读写请使用「检查存储」。\n\n未读取真实对话、操作其他软件或发送手机消息。实际跳转和锁屏送达需单独试用。";
+            return "自检通过。已检查 SQLite、规则、五个设置页、三类搜索入口、进度文字与两条模拟提醒。配置读写请使用「检查存储」。\n\n未读取真实对话、操作其他软件或发送手机消息。实际跳转和锁屏送达需单独试用。";
         } catch(Exception ex) {
             return $"自检未通过 · {stage}\n{ex.GetType().Name}\n请记录此步骤与 Windows 版本，不需要提供会话或设备码。";
         } finally {

@@ -105,6 +105,7 @@ static class Checks {
         if(OperatingSystem.IsMacOS())
             NativeLibrary.SetDllImportResolver(typeof(SessionReader).Assembly,(name,asm,path)=>name=="winsqlite3"?NativeLibrary.Load("/usr/lib/libsqlite3.dylib"):IntPtr.Zero);
         PilotChecks.Verify(dir);
+        SettingsChecks.Verify(dir);
         StorageChecks.Verify(dir);
         Build38Checks.Verify(dir);
         CodexChecks.Verify();ParityChecks.Verify();

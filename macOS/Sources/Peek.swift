@@ -85,13 +85,13 @@ struct PeekPlan {
         self.folded=folded
         var duplicates=Set<String>()
         for group in groups {
-            let titles=Dictionary(grouping:group.jobs,by:\.displayName)
+            let titles=Dictionary(grouping:group.jobs,by:\.listTitle)
             for matches in titles.values where matches.count>1 {duplicates.formUnion(matches.map(\.id))}
         }
         repeated=duplicates
     }
     func caption(_ job:Job)->String {
-        job.displayName+(repeated.contains(job.id) ? "  "+(job.program=="Muse" ? job.startClock : job.code) : "")
+        job.listTitle+(repeated.contains(job.id) ? "  "+(job.program=="Muse" ? job.startClock : job.code) : "")
     }
     func height(for job:Job)->CGFloat {
         let bounds=(caption(job) as NSString).boundingRect(

@@ -1,5 +1,5 @@
 """Bundle the Windows desktop pilot and its matching source. No publishing step."""
-import argparse, hashlib, json, re, struct, zipfile
+import argparse, hashlib, json, re, struct, tempfile, zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 from Tests import check_deployment
@@ -41,8 +41,8 @@ def audit(f):
             require(word.encode(enc) not in data,f.name)
     require(not re.search(rb'(?:SPT_|UID_|ghp_|github_pat_|pet-|sk-)[\w-]{15,}|api\.day\.app/[a-zA-Z0-9_-]{12,}',data),f.name)
 
-def save(label,files):
-    path=out/(label+'.zip')
+def save(label,files,stage):
+    path=stage/(label+'.zip')
     with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for key,f in sorted(files.items()):
             audit(f)
@@ -80,7 +80,7 @@ for pack in packs:
 check_deployment.check(data,options.publish)
 require(check_deployment.NATIVE<=binary.keys(),'missing desktop runtime')
 require(sum(k.startswith('Licenses/') for k in binary)>=3,'runtime licenses')
-source={f:root/f for f in ('README.md','使用说明.txt','TaskIsland.csproj','TaskIsland.ico','Shared/detection.json','Tests/Checks.csproj','Tests/run.py','Tests/check_deployment.py','pack.py')}
+source={f:root/f for f in ('README.md','SettingsTheme.xaml','使用说明.txt','TaskIsland.csproj','TaskIsland.ico','Shared/detection.json','Tests/Checks.csproj','Tests/run.py','Tests/check_deployment.py','pack.py')}
 source['Shared/replay.jsonl']=root/'Shared/replay.jsonl'
 for name in ['build.py','Build.cmd','.gitignore','验收.md']:source[name]=root/name
 for folder in (root,root/'Engine',root/'Tests'):
@@ -91,6 +91,11 @@ for lib in ('QRCoder','ZstdSharp'):
     source[key]=root/key
     binary['Licenses/'+key]=root/key
 require(all(f.stat().st_mtime_ns<=exe.stat().st_mtime_ns for key,f in source.items()
-            if not key.startswith('Tests/') and f.suffix in ('.cs','.csproj','.ico','.json')), 'Rebuild the application before packaging')
-sums=save(app,binary)+save(src,source)
-(out/'SHA256SUMS.txt').write_bytes(sums.encode('ascii'))
+            if not key.startswith('Tests/') and f.suffix in ('.cs','.csproj','.ico','.json','.xaml')), 'Rebuild the application before packaging')
+# Keep a failed audit from replacing a previously verified package with a partial ZIP.
+with tempfile.TemporaryDirectory(dir=out) as work:
+    stage=Path(work)
+    sums=save(app,binary,stage)+save(src,source,stage)
+    (stage/'SHA256SUMS.txt').write_bytes(sums.encode('ascii'))
+    for item in (app+'.zip',src+'.zip','SHA256SUMS.txt'):
+        (stage/item).replace(out/item)

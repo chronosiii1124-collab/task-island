@@ -11,6 +11,7 @@ sealed class Board:IDisposable {
     readonly CancellationTokenSource stop=new(TimeSpan.FromMinutes(30));
     readonly TcpListener server;
     readonly string path="/"+Guid.NewGuid().ToString("N");
+    public DateTime Expires {get;}=DateTime.Now.AddMinutes(30);
     public bool Active=>!stop.IsCancellationRequested;
     public string Url=>"http://"+server.LocalEndpoint+path;
     static bool Private(IPAddress ip)=>ip.GetAddressBytes() is [10,_,_,_] or [192,168,_,_] or [172,>=16 and <=31,_,_];

@@ -41,6 +41,14 @@ struct Job: Identifiable, Equatable, Codable {
     var nativeProject:String? = nil
     // Orca 的标签页编号与本地 Codex 线程编号不同。只在本机定位时使用。
     var orcaSession:UUID? = nil
+    var orcaProject:String? = nil
+    var orcaWorkspace:String? = nil
+    var listTitle:String {
+        guard program=="Orca" else {return displayName}
+        let project=orcaProject ?? phoneProject ?? "Orca"
+        let chat=orcaWorkspace ?? "未命名对话"
+        return project+" · "+chat
+    }
     // 只供本机完成弹卡显示，列表、手机、跳转和去重继续沿用原来的字段。
     var conversationTitle:String? = nil
 
@@ -350,7 +358,7 @@ enum TaskLookup {
     static func matches(_ job:Job,_ query:String)->Bool {
         query.split(whereSeparator:{$0.isWhitespace}).allSatisfy { part in
             let term=String(part)
-            return software(job.program,term) || job.displayName.localizedCaseInsensitiveContains(term)
+            return software(job.program,term) || job.listTitle.localizedCaseInsensitiveContains(term) || job.displayName.localizedCaseInsensitiveContains(term)
                 || (job.phoneProject ?? "").localizedCaseInsensitiveContains(term)
         }
     }

@@ -15,15 +15,20 @@
 
 | 系统 | 安装包 | 使用方法 |
 | --- | --- | --- |
-| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.6.0 · 构建 52](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/TaskIsland-2.6.0-macOS-universal-b52.zip) | 解压，将任务岛.app 放入应用程序目录 |
-| Windows x64 | [Windows 2.7.0 · 构建 55](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/TaskIsland-2.7.0-Windows-x64-b55.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
-| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
+| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.6.1 · 构建 53](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/TaskIsland-2.6.1-macOS-universal-b53.zip) | 解压，将任务岛.app 放入应用程序目录 |
+| Windows x64 | [Windows 2.8.0 · 构建 56](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/TaskIsland-2.8.0-Windows-x64-b56.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
+| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
 
-[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.6.0-win2.7.0-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md) · [历史版本](https://github.com/chronosiii1124-collab/task-island/releases)
+[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.6.1-win2.8.0-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md) · [历史版本](https://github.com/chronosiii1124-collab/task-island/releases)
 
 升级前请正常退出旧版，保留原应用或解压目录。已配置的来源和设置会沿用。
 
 Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名，尚未完成 Windows 真机验收。系统可能拦截打开。请保留系统安全保护。Windows ARM、32 位 Windows 和 Linux 暂无安装包。
+
+## 本次更新
+
+- Mac 展开列表按「项目名 · 工作区名」显示 Orca 对话。未匹配到工作区时显示「未命名对话」，避免将聊天首句当成标题。
+- Windows 重新设计首次启动向导和五页设置。任务管理优先显示待确认项，连接手机先选通道再配置，用量中心默认显示近七天趋势和项目排行。
 
 ## 让 Agent 安装
 

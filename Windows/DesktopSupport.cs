@@ -17,7 +17,7 @@ sealed partial class Island {
     [DllImport("advapi32.dll",SetLastError=true)]
     static extern bool IsTokenRestricted(IntPtr token);
 
-    const string Build="2.7.0.55";
+    const string Build="2.8.0.56";
     static readonly string WakeName=@"Local\LWQ_TaskIsland_Show_b"+Build.Split('.')[^1];
     readonly Dictionary<string,SignalHistory> traces=new();
     readonly List<Job> catalog=new();
@@ -145,6 +145,11 @@ sealed partial class Island {
     }
     internal void Wake(){
         if(closing)return;
-        FindIsland();Configure(settings?.PageIndex??3);
+        FindIsland();
+        if(settings==null)Configure();
+        else{
+            if(settings.WindowState==WindowState.Minimized)settings.WindowState=WindowState.Normal;
+            settings.Activate();
+        }
     }
 }

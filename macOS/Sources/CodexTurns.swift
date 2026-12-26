@@ -300,6 +300,8 @@ final class CodexTurns {
             if orca {
                 sample.jobs[i].programName="Orca"
                 sample.jobs[i].orcaSession=bindings[thread]?.id
+                sample.jobs[i].orcaProject=bindings[thread]?.project
+                sample.jobs[i].orcaWorkspace=bindings[thread]?.workspace
             }
         }
         var next=[URL:Snapshot](),matched=Set<String>(),turns=[Job]()
@@ -340,6 +342,8 @@ final class CodexTurns {
             if projects.isEmpty {job.nativeProject=folderProject}
             else if projects.count==1 {job.nativeProject=Job.shortIdentity(projects.first)}
             job.orcaSession=binding?.id
+            job.orcaProject=binding?.project
+            job.orcaWorkspace=binding?.workspace
             job.conversationTitle=titles[thread]
             job.readAtSource=read
             job.modelName=model

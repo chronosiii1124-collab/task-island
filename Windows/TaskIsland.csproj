@@ -5,8 +5,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
-    <Version>2.7.0</Version>
-    <FileVersion>2.7.0.55</FileVersion>
+    <Version>2.8.0</Version>
+    <FileVersion>2.8.0.56</FileVersion>
     <!-- A tag checkout and its source ZIP must have the same version metadata. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Company>LWQ</Company>

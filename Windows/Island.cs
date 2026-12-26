@@ -91,6 +91,7 @@ sealed partial class Island:Window {
     static double Ticks=>Environment.TickCount64/1000d;
     [STAThread] public static int Main(string[] args) {
         // A diagnostic must never wake the previous build or load a real profile.
+        if(args is ["--settings-review"])return ReviewSettings();
         if(args is ["--startup-check"]) return CheckStartup();
         if(args is ["--storage-check"]) return StorageTest();
         try{return StartIsland();}
@@ -109,7 +110,7 @@ sealed partial class Island:Window {
                 }
                 Thread.Sleep(80);
             }
-            MessageBox.Show("另一个版本的任务岛仍在运行。请从旧版悬浮条右键菜单，或设置 → 通用设置 → 退出任务岛，正常退出后再打开构建 55。未替换或终止旧进程。","任务岛 · 版本冲突");
+            MessageBox.Show("另一个版本的任务岛仍在运行。请右键单击旧版的托盘图标或悬浮条，选择「退出任务岛」，再打开构建 56。未替换或终止旧进程。","任务岛 · 版本冲突");
             return 30;
         }
         using var wake=new EventWaitHandle(false,EventResetMode.AutoReset,WakeName);
@@ -180,13 +181,14 @@ sealed partial class Island:Window {
         Loaded+=(_,_)=>{
             if(initialized)return;
             initialized=true;
-            Prefs.ShowIsland=true;
+            if(!Prefs.ShowIsland&&tray.Visible)Hide();
+            else Prefs.ShowIsland=true;
             if(Prefs.SetupPending&&Prefs.Apps.Count==0&&Prefs.Workspace==""){
                 if(!QuickSetup())Configure();
             }else if(Prefs.Apps.Count==0&&Prefs.LocalTasks.Count==0)Configure();
             timer.Start();Tick();
         };
-        Closed+=(_,_)=>{closing=true;StopBoard();usageCenter?.Close();jumpSource?.Cancel();timer.Stop();leave.Stop();HideList();DisposeTray();};
+        Closed+=(_,_)=>{closing=true;StopBoard();settings?.Close();jumpSource?.Cancel();timer.Stop();leave.Stop();HideList();DisposeTray();};
     }
     Brush Glass()=>StyleKit.Color($"#{(int)(255*(1-Prefs.Transparency/100d)):X2}0B0B11");
     public void Paint(){panel.Background=Glass();lastRender="";Render();}
@@ -226,18 +228,23 @@ sealed partial class Island:Window {
         inSetup=true;
         try{
             var dialog=new Welcome(this);
-            if(dialog.ShowDialog()!=true)return false;
+            if(dialog.ShowDialog()!=true){
+                if(Prefs.SetupPending){Prefs.SetupPending=false;Save();}
+                return false;
+            }
             Change();
             foreach(var source in Prefs.Apps)Check(source);
             Demo();
             return true;
         }finally{inSetup=false;}
     }
-    public void Configure(int page=0){
+    public void Configure(int page=-1){
+        if(page<0)page=SettingsModel.Home(Prefs);
         HideList();
         if(settings==null){settings=new Options(this,page);settings.Closed+=(_,_)=>settings=null;settings.Show();}
         else settings.Go(page);
-        settings.WindowState=WindowState.Normal;settings.Activate();
+        if(settings.WindowState==WindowState.Minimized)settings.WindowState=WindowState.Normal;
+        settings.Activate();
     }
     public void Save(){
         if(profile==null)return;
@@ -322,6 +329,9 @@ sealed partial class Island:Window {
         if(current==null){lastBanner="";return;}
         if(fresh&&Prefs.Sound && current.Phase is "done" or "waiting")Chime.Play(current.Phase=="waiting");
         if(lastBanner==current.EventKey)return;
+        if(!SettingsModel.Expand(Prefs,current.Phase)){
+            lastBanner=current.EventKey;TrackNotice(current,"已关闭完成卡片");return;
+        }
         if(!Prefs.ShowIsland||!IsVisible){TrackNotice(current,"悬浮条隐藏");return;}
         if(pinned||popup.IsOpen||IsMouseOver||IsMouseCaptured||ContextMenu?.IsOpen==true){
             TrackNotice(current,"列表展开或鼠标悬停 · 仅更新状态");return;

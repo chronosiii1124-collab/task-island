@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using static TaskIsland.StyleKit;
+using static TaskIsland.Skin;
 namespace TaskIsland;
 
 sealed partial class Options {
@@ -29,8 +29,8 @@ sealed partial class Options {
     TextBox? softwareSearch,folderSearch;
     CancellationTokenSource? searchSource;
     static TextBox Field(string value,string help) {
-        var box=new TextBox{Text=value,ToolTip=help,MaxLength=1024,Padding=new Thickness(8,6,8,6),
-            VerticalContentAlignment=VerticalAlignment.Center,Background=Base,Foreground=White,BorderBrush=Muted,CaretBrush=White};
+        var box=new TextBox{Text=value,ToolTip=help,MaxLength=1024};
+        Placeholder(box);
         System.Windows.Automation.AutomationProperties.SetName(box,help);
         return box;
     }
@@ -51,7 +51,7 @@ sealed partial class Options {
             MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
         try{Config.ChangeWorkspace(path);Config.SetupPending=false;}catch(ArgumentException){info.Text="项目已不可用";return;}
         StopSearch();projectFilter=null;appKeyword="";host.Change();index=-1;
-        if(workspace.Parent is Panel old)old.Children.Remove(workspace);
+        openSource=null;
         Go(0);
     }
     void ProjectPicker(StackPanel parent){
@@ -95,15 +95,25 @@ sealed partial class Options {
         body.Children.Add(WithAction(field,Action("选用",()=>BindFolder(field.Text,status),true),search));
         body.Children.Add(WithAction(status,Action("取消",()=>{StopSearch();body.Visibility=Visibility.Collapsed;})));
         body.Children.Add(new ScrollViewer{Content=results,MaxHeight=135,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-        var choose=Action("选择目录…",()=>{
+        bool empty=Config.Workspace=="";
+        var choose=Action(empty?"选择目录…":"更改项目",()=>{
             var dialog=new Microsoft.Win32.OpenFolderDialog{Title="选择 AI 实际使用的项目文件夹"};
             if(dialog.ShowDialog(this)==true){body.Visibility=Visibility.Visible;BindFolder(dialog.FolderName,status);}
-        },true);
-        parent.Children.Add(Line(choose,Action("搜索项目",()=>{
+        },empty&&Config.Apps.Count!=0);
+        var current=Single(empty?"尚未选择项目":Projects.Short(Config.Workspace),14,White,true);
+        current.ToolTip=empty?"选择 AI 实际使用的项目文件夹":Config.Workspace;
+        var find=Flat("搜索项目",()=>{
             if(body.Visibility==Visibility.Visible){body.Visibility=Visibility.Collapsed;StopSearch();return;}
             body.Visibility=Visibility.Visible;Recent();field.Focus();
-        }),Action("试跑 30 秒",host.Demo)));
-        parent.Children.Add(workspace);parent.Children.Add(body);
+        });
+        FrameworkElement leading=current;
+        if(empty&&Config.Apps.Count==0){
+            leading=Action("自动配置与试跑",()=>{if(host.QuickSetup())Close();},true);
+        }
+        var header=Split(leading,choose,find);header.Margin=new(0,0,0,6);
+        parent.Children.Add(header);
+        summary!.Text=empty?"先选择项目，再打开要跟进的软件。":"只跟进当前项目。切换项目会暂停来源。";
+        parent.Children.Add(body);
     }
     async void Discover(){
         if(discovering||host.IsChecking||disposed)return;
@@ -121,87 +131,30 @@ sealed partial class Options {
             discovery.TryGetValue(name,out var d);
             string status=d?.Running==true?"运行中":d?.Installed==true?"已安装":
                 source!=null&&Path.IsPathFullyQualified(source.Path)?"已手动指定":discovering?"查找中…":"未发现安装 · 可手动定位";
-            label.Text=status+(source?.Enabled==true?"   /   已选择":"")+(host.Detected(name)?"   /   已检测到任务":"");
+            label.Text=name=="Muse"?"仅识别窗口，可能包含其他项目":status+
+                (source?.Enabled==true?(host.Detected(name)?" · 已检测到任务":" · 正在跟进"):source!=null?" · 已暂停":"");
+            if(source?.Enabled==true&&host.States.TryGetValue(source.Path,out var state)
+               &&new[]{"不可用","不可读","失败","未找到","不匹配"}.Any(state.Contains)){
+                label.Text=state;label.Foreground=Amber;
+            }else label.Foreground=Muted;
+            label.ToolTip=label.Text;
         }
     }
     void AppSearch(StackPanel parent){
-        parent.Children.Add(Note("搜索 AI 软件 · 可输入反重力、DSH、Codex 等名称"));
         var search=softwareSearch=Field(appKeyword,"搜索 AI 软件");
         search.TextChanged+=(_,_)=>{appKeyword=search.Text;RenderSources();};
-        parent.Children.Add(WithAction(search,Action("刷新",()=>{Discover();RefreshBadges();})));
+        sourceSearchPanel=WithAction(search,Action("刷新",()=>{Discover();RefreshBadges();}),Flat("收起",()=>ToggleSourceSearch()));
+        ShowElement(sourceSearchPanel,appKeyword!="");
+        parent.Children.Add(sourceSearchPanel);
         Discover();
-    }
-    public void FocusSearch(){
-        includeRecent=true;keyword="";projectFilter=null;appFilter=null;
-        index=-1;Go(1);taskSearch?.Focus();
-    }
-    void TaskLookup(){
-        var box=Section(page,"搜索任务与对话");
-        taskSearch=Field(keyword,"搜索名称或关键词");
-        taskSearch.TextChanged+=(_,_)=>{keyword=taskSearch.Text;RenderResults();};
-        box.Children.Add(WithAction(taskSearch,Action("清空",()=>{if(taskSearch!=null)taskSearch.Clear();})));
-        var names=new[]{"全部软件"}.Concat(Supported.Names).Concat(new[]{"手动","体验"}).ToArray();
-        var choice=new ComboBox{ItemsSource=names,SelectedIndex=Math.Max(0,Array.IndexOf(names,appFilter)),MinWidth=124,Margin=new Thickness(0,0,6,0)};
-        choice.SelectionChanged+=(_,_)=>{appFilter=choice.SelectedIndex<=0?null:names[choice.SelectedIndex];RenderResults();};
-        projectChoice=new ComboBox{MinWidth=116,MaxWidth=160,Margin=new Thickness(0,0,6,0)};
-        projectChoice.SelectionChanged+=(_,_)=>{
-            if(updatingFilters)return;
-            int i=projectChoice.SelectedIndex;
-            projectFilter=i<=0||i>projectKeys.Length?null:projectKeys[i-1];RenderResults();
-        };
-        box.Children.Add(Line(choice,projectChoice,Toggle("含最近记录",includeRecent,b=>{includeRecent=b;RenderResults();})));
-        box.Children.Add(Note("仅筛选已启用来源近 24 小时的会话标题及本机任务，不搜索正文。"));
-        jumpInfo=Note(host.JumpStatus);box.Children.Add(jumpInfo);
-        matches=new StackPanel();box.Children.Add(new ScrollViewer{Content=matches,MaxHeight=205,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-        resultStamp="";RenderResults();
-    }
-    void RenderResults(){
-        if(index!=1||matches==null||projectChoice==null)return;
-        Job[] rows=host.Searchable.ToArray();
-        var projects=rows.Select(x=>x.Project??"").Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
-        if(projectChoice.Items.Count==0||!projects.SequenceEqual(projectKeys)){
-            updatingFilters=true;
-            projectKeys=projects;
-            projectChoice.Items.Clear();projectChoice.Items.Add("全部项目");
-            foreach(string path in projects)projectChoice.Items.Add(new ComboBoxItem{
-                Content=Single(path==""?"无项目":Projects.Short(path),12,System.Windows.Media.Brushes.Black),ToolTip=path});
-            projectChoice.SelectedIndex=Math.Max(0,Array.IndexOf(projectKeys,projectFilter)+1);
-            if(projectChoice.SelectedIndex==0)projectFilter=null;
-            updatingFilters=false;
-        }
-        var all=includeRecent||keyword.Trim()!=""||appFilter!=null||projectFilter!=null;
-        var selected=Lookup.Tasks(all?rows:host.LiveAI,keyword,appFilter,projectFilter).Take(81).ToArray();
-        bool allowed=Config.Apps.Any(x=>x.Enabled);
-        string sig=(all?"all":"live")+allowed+host.SourceUnavailable+string.Join("|",selected.Select(j=>j.EventKey+j.Project+j.Title));
-        if(resultStamp==sig){
-            foreach(var j in selected)if(searchLabels.TryGetValue(j.RunKey,out var t))t.Text=j.Label;
-            return;
-        }
-        resultStamp=sig;matches.Children.Clear();searchLabels.Clear();
-        if(!allowed)matches.Children.Add(Note("未启用 AI 来源 · 只能搜索本机任务。"));
-        else if(host.SourceUnavailable)matches.Children.Add(Note("部分来源不可读，请到「添加来源」检查权限和目录。"));
-        if(selected.Length==0){matches.Children.Add(Note(all?"没有匹配结果":"暂无活动对话 · 输入关键词可查最近记录"));return;}
-        foreach(var job in selected.Take(80)){
-            var line=new DockPanel();
-            var state=Single(job.Label,11,Status(job),true);searchLabels[job.RunKey]=state;
-            DockPanel.SetDock(state,Dock.Right);line.Children.Add(state);
-            var desc=new StackPanel();
-            desc.Children.Add(Single(job.DisplayName,13,White,true));
-            string stamp=DateTimeOffset.FromUnixTimeSeconds((long)job.Start).ToLocalTime().ToString("MM-dd HH:mm");
-            desc.Children.Add(Single(job.App+" · "+(job.Project==null?"本机":Projects.Short(job.Project))+" · "+stamp,11,Muted));
-            line.Children.Add(desc);
-            var open=Action("",()=>{if(!job.Local)host.Open(job);else if(taskLabels.TryGetValue(job.Id,out var target))target.BringIntoView();});
-            open.Content=line;open.HorizontalAlignment=HorizontalAlignment.Stretch;open.ToolTip=job.Project??job.App;
-            open.Margin=new Thickness(0,2,0,2);matches.Children.Add(open);
-        }
-        if(selected.Length>80)matches.Children.Add(Note("已显示最近 80 条，输入更具体的关键词缩小结果。"));
     }
     long lastSecond=-1;
     public void RefreshLive(){
         long second=Environment.TickCount64/1000;
         if(second==lastSecond)return;
         lastSecond=second;
-        if(index==0){RefreshStatus();return;}
+        if(index is 0 or 2){RefreshStatus();return;}
+        RefreshSidebar();
         if(index!=1)return;
         RefreshProgress();
         RenderResults();

@@ -8,6 +8,8 @@ enum OrcaIndex {
     struct Session {
         let id:UUID
         let title:String?
+        var project:String?
+        var workspace:String?
     }
 
     // Query only local Codex handles in scope. After /clear the same tab may refer to
@@ -23,7 +25,7 @@ enum OrcaIndex {
         let slots=Array(repeating:"?",count:threads.count).joined(separator:",")
         let sql="""
         SELECT session_id,json_extract(record_json,'$.providerHandleChain[#-1].handle.threadId'),
-               substr(json_extract(record_json,'$.conversationName'),1,120)
+               substr(json_extract(record_json,'$.conversationName'),1,120),json_extract(record_json,'$.location.workspaceId')
         FROM agent_session_records
         WHERE json_valid(record_json)
           AND json_extract(record_json,'$.provider')='codex'
@@ -37,6 +39,22 @@ enum OrcaIndex {
         for (i,thread) in threads.enumerated() {
             sqlite3_bind_text(stmt,Int32(i+1),thread.uuidString.lowercased(),-1,unsafeBitCast(-1,to:sqlite3_destructor_type.self))
         }
+        // Match the exact workspace, including its instance suffix. A folder may have several chats.
+        let profile=home.appendingPathComponent("Library/Application Support/orca/profiles/local-default/profile-state.db")
+        var meta:OpaquePointer?, query:OpaquePointer?
+        defer {sqlite3_finalize(query);sqlite3_close(meta)}
+        if profile.resolvingSymlinksInPath().path==profile.standardizedFileURL.path,
+           sqlite3_open_v2(profile.path,&meta,SQLITE_OPEN_READONLY,nil)==SQLITE_OK {
+            let lookup="""
+            SELECT json_extract(m.payload,'$.displayName'),
+                (SELECT json_extract(r.value,'$.displayName')
+                 FROM profile_state_documents d,json_each(d.payload) r
+                 WHERE d.domain='repos' AND 'repo:'||json_extract(r.value,'$.id')=json_extract(m.payload,'$.projectId') LIMIT 1)
+            FROM profile_state_document_parts m
+            WHERE m.domain='worktreeMeta' AND m.part_key=json_array(?)
+            """
+            sqlite3_prepare_v2(meta,lookup,-1,&query,nil)
+        }
         var result=[UUID:Session](),seen=Set<UUID>()
         while true {
             let rc=sqlite3_step(stmt)
@@ -48,7 +66,20 @@ enum OrcaIndex {
                 result.removeValue(forKey:thread)
                 continue
             }
-            result[thread]=Session(id:id,title:Job.safeConversationTitle(text(2)))
+            var session=Session(id:id,title:Job.safeConversationTitle(text(2)))
+            let workspace=text(3)
+            if let query,!workspace.isEmpty {
+                sqlite3_reset(query)
+                sqlite3_bind_text(query,1,workspace,-1,unsafeBitCast(-1,to:sqlite3_destructor_type.self))
+                if sqlite3_step(query)==SQLITE_ROW {
+                    func label(_ col:Int32)->String? {
+                        sqlite3_column_text(query,col).flatMap{Job.safeConversationTitle(String(cString:$0))}
+                    }
+                    session.workspace=label(0)
+                    session.project=label(1)
+                }
+            }
+            result[thread]=session
         }
     }
 }

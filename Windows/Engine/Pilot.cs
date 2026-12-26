@@ -80,6 +80,7 @@ public sealed class Preferences {
     public bool BarkConfirmed {get;set;}
     public bool BarkEnabled {get;set;}
     public bool Sound {get;set;}=true;
+    public bool ExpandOnCompletion {get;set;}=true;
     public bool ShowIsland {get;set;}=true;
     public int Transparency {get;set;}=40;
     public double? Left {get;set;}
