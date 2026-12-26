@@ -123,6 +123,21 @@ public static class CodexChecks {
             var probe=new CodexReader();
             Require(probe.Read(home.FullName,root,false,epoch+3,epoch,true).Single().App=="Orca" &&
                 probe.Read(home.FullName,root,false,epoch+3,epoch).Count==0,"independent Orca");
+            var setupStore=new ProfileStore(home.CreateSubdirectory("setup54").FullName,home.CreateSubdirectory("backup54").FullName);
+            var prefs=setupStore.Load();
+            Require(prefs.SetupPending&&!prefs.UsageEnabled,"fresh install waits");
+            Require(CodexReader.Suggestions(sub,UsagePartition.General,epoch).Count==0,"no metadata fallback");
+            Require(setupStore.Save(prefs)&&setupStore.Load() is {SetupPending:true,UsageEnabled:false},"skip without enabling");
+            var suggested=CodexReader.Suggestions(home.FullName,UsagePartition.General,epoch+3);
+            Require(suggested.Any(r=>r.App=="Orca"&&r.Folder==root)&&!suggested.Any(r=>r.App=="Codex"&&r.Folder==root),"recent matching project only");
+            try{FirstSetup.Apply(prefs,root,[],true);throw new Exception("empty selection");}catch(ArgumentException){}
+            Require(prefs.Workspace==""&&prefs.Apps.Count==0,"no changes on invalid selection");
+            FirstSetup.Apply(prefs,root,["Orca","Orca"],true);
+            Require(!prefs.SetupPending&&prefs.UsageEnabled&&!prefs.UsageAllProjects&&prefs.UsageFolder==root&&prefs.Apps.Single().Name=="Orca","only approved scope");
+            Require(setupStore.Save(prefs)&&!setupStore.Load().SetupPending,"settled setup persists");
+            try{FirstSetup.Apply(prefs,sub,["Codex"],false);throw new Exception("overwrite");}catch(InvalidOperationException){}
+            Require(prefs.Workspace==root&&prefs.Apps.Single().Name=="Orca","old config retained");
+            Console.WriteLine("PASS b54 · first install, suggestions, approval, duplicate choice, persistence and upgrade guard");
             var family=probe.ReadUsage(home.FullName,root,epoch+3);
             Require(family.Turns.Length==2 && Analytics.Merge(family).Single().Thread==orcaId,"verified child");
             Sql($"DELETE FROM threads WHERE id IN ('{orcaId}','{childId}'); DROP TABLE thread_spawn_edges");

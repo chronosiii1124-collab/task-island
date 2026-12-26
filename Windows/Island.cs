@@ -106,7 +106,7 @@ sealed partial class Island:Window {
                 }
                 Thread.Sleep(80);
             }
-            MessageBox.Show("另一个版本的任务岛仍在运行。请从旧版悬浮条右键菜单，或设置 → 通用设置 → 退出任务岛，正常退出后再打开构建 53。未替换或终止旧进程。","任务岛 · 版本冲突");
+            MessageBox.Show("另一个版本的任务岛仍在运行。请从旧版悬浮条右键菜单，或设置 → 通用设置 → 退出任务岛，正常退出后再打开构建 54。未替换或终止旧进程。","任务岛 · 版本冲突");
             return 30;
         }
         using var wake=new EventWaitHandle(false,EventResetMode.AutoReset,WakeName);
@@ -168,7 +168,9 @@ sealed partial class Island:Window {
             if(initialized)return;
             initialized=true;
             Prefs.ShowIsland=true;
-            if(Prefs.Apps.Count==0&&Prefs.LocalTasks.Count==0)Configure();
+            if(Prefs.SetupPending&&Prefs.Apps.Count==0&&Prefs.Workspace==""){
+                if(!QuickSetup())Configure();
+            }else if(Prefs.Apps.Count==0&&Prefs.LocalTasks.Count==0)Configure();
             timer.Start();Tick();
         };
         Closed+=(_,_)=>{closing=true;StopBoard();usageCenter?.Close();jumpSource?.Cancel();timer.Stop();leave.Stop();HideList();DisposeTray();};
@@ -204,6 +206,19 @@ sealed partial class Island:Window {
         if(closing)return;
         if(show)Reveal();else{Prefs.ShowIsland=false;HideList();Hide();}
         Save();settings?.RefreshStatus();
+    }
+    bool inSetup;
+    public bool QuickSetup(){
+        if(checking||closing||inSetup||Prefs.Apps.Count!=0||Prefs.Workspace!="")return false;
+        inSetup=true;
+        try{
+            var dialog=new Welcome(this);
+            if(dialog.ShowDialog()!=true)return false;
+            Change();
+            foreach(var source in Prefs.Apps)Check(source);
+            Demo();
+            return true;
+        }finally{inSetup=false;}
     }
     public void Configure(int page=0){
         HideList();

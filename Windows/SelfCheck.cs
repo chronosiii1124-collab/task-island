@@ -39,7 +39,10 @@ sealed partial class Island {
             // In standalone diagnostics also create an invisible native WPF window.
             if(checkHandle && new System.Windows.Interop.WindowInteropHelper(test).EnsureHandle()==IntPtr.Zero)
                 throw new InvalidOperationException();
-            code=14;stage="四个设置页";
+            code=14;stage="首次配置";
+            var welcome=new Welcome(test);
+            try{welcome.VerifyLayout();}finally{welcome.Close();}
+            stage="四个设置页";
             setup=new Options(test,0);
             foreach(var tab in new[]{0,1,2,3,2,0,3,1}){
                 setup.Go(tab);

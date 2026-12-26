@@ -63,6 +63,7 @@ public sealed class Preferences {
     public bool EndSummary {get;set;}
     public bool ForecastAlert {get;set;}
     public int BadgeMode {get;set;}
+    public bool SetupPending {get;set;}
     public bool UsageEnabled {get;set;}=true;
     public bool UsageAllProjects {get;set;}=true;
     public UsagePartition UsageArea {get;set;}=UsagePartition.General;

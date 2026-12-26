@@ -66,10 +66,10 @@ internal sealed class ProfileStore {
                 // An existing unreadable file must never be overwritten with defaults.
                 Temporary=readFailed=true;
                 Status="仅本次有效 · "+loc.Name+"读取失败 · "+Describe(e)+"。原文件已保留。";
-                return new();
+                return new(){UsageEnabled=false};
             }
         }
-        return new();
+        return new(){SetupPending=true,UsageEnabled=false};
     }
 
     // Bind to the first existing or successfully created profile for this session.

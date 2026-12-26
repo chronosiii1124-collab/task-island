@@ -64,7 +64,7 @@ sealed partial class Options:Window {
             string path=Path.Combine(AppContext.BaseDirectory,"使用说明.txt");
             if(File.Exists(path))ShowExternal(path);else Go(3);
         }));
-        bottom.Children.Add(Note("  2.6.1 (53) · LWQ"));
+        bottom.Children.Add(Note("  2.6.2 (54) · LWQ"));
         DockPanel.SetDock(bottom,Dock.Bottom);sidebar.Children.Add(bottom);sidebar.Children.Add(nav);
         page.Margin=new Thickness(20,18,20,12);scroll.Content=page;root.Children.Add(scroll);
         automatic.Click+=(_,_)=>{Phone.SetEnabled(automatic.IsChecked==true);host.Save();RefreshStatus();};
@@ -93,6 +93,8 @@ sealed partial class Options:Window {
     }
     void Sources(){
         var setup=Section(page,"项目与 AI 软件");
+        if(!host.IsChecking&&Config.Apps.Count==0&&Config.Workspace=="")
+            setup.Children.Add(Action("自动配置与试跑…",()=>{if(host.QuickSetup())Close();},true));
         ProjectPicker(setup);
         setup.Children.Add(Note(Config.Workspace==""?"先选择项目文件夹，再勾选软件。搜索不会授权读取。":"切换项目会暂停来源。启用后读取本机会话并按项目筛选。"));
         AppSearch(setup);
@@ -224,7 +226,7 @@ sealed partial class Options:Window {
         sound.Children.Add(Toggle("任务提示音",Config.Sound,b=>{Config.Sound=b;host.Save();}));
         sound.Children.Add(Note("完成提醒显示约 7 秒，等待选择显示约 6 秒。声音通过应用播放，受设备音量影响。"));
         sound.Children.Add(Line(Action("试听完成",()=>Chime.Play(false)),Action("试听等待选择",()=>Chime.Play(true))));
-        var info=Section(page,"任务岛   ·   2.6.1   构建 53");
+        var info=Section(page,"任务岛   ·   2.6.2   构建 54");
         info.Children.Add(Note("Windows x64     © 2026 LWQ"));
         storageDetail=Note("");info.Children.Add(storageDetail);
         if(!host.IsChecking){

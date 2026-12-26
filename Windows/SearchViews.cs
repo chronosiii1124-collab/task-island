@@ -49,7 +49,7 @@ sealed partial class Options {
         string active=string.Join("、",Config.Apps.Where(a=>a.Enabled).Select(a=>a.Name));
         if(active!=""&&MessageBox.Show(this,"切换后将暂停 "+active+"，需要为新项目重新勾选。继续切换？","切换项目",MessageBoxButton.OKCancel,
             MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
-        try{Config.ChangeWorkspace(path);}catch(ArgumentException){info.Text="项目已不可用";return;}
+        try{Config.ChangeWorkspace(path);Config.SetupPending=false;}catch(ArgumentException){info.Text="项目已不可用";return;}
         StopSearch();projectFilter=null;appKeyword="";host.Change();index=-1;
         if(workspace.Parent is Panel old)old.Children.Remove(workspace);
         Go(0);

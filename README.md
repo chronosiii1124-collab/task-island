@@ -8,11 +8,11 @@
 
 | 系统 | 安装包 | 使用方法 |
 | --- | --- | --- |
-| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.5.2 · 构建 51](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/TaskIsland-2.5.2-macOS-universal-b51.zip) | 解压，将任务岛.app 放入应用程序目录 |
-| Windows x64 | [Windows 2.6.1 · 构建 53](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/TaskIsland-2.6.1-Windows-x64-b53.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
-| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
+| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.5.2 · 构建 51](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/TaskIsland-2.5.2-macOS-universal-b51.zip) | 解压，将任务岛.app 放入应用程序目录 |
+| Windows x64 | [Windows 2.6.2 · 构建 54](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/TaskIsland-2.6.2-Windows-x64-b54.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
+| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
 
-[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.5.2-win2.6.1-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md)
+[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.5.2-win2.6.2-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md)
 
 Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名，尚未完成 Windows 真机验收。系统可能拦截打开。请保留系统安全保护。Windows ARM、32 位 Windows 和 Linux 暂无安装包。
 
@@ -26,7 +26,7 @@ Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名�
 
 ## 初次使用
 
-1. 从设置试跑 30 秒，检查悬浮条与提醒。
+1. Windows 新装会推荐近 30 天的本机项目和相关软件。确认后自动启动 60 秒来源自检与 30 秒本地体验，无需 API Key。也可跳过或手选目录。升级保留旧配置。Mac 可从设置试跑 30 秒。
 2. 在添加来源中选择 AI 软件和测试项目。已有同名应用时先退出旧版，保留原目录备份。
 3. 右键进入用量中心。统计基于当前电脑可读的索引和日志，可能与服务端账单不同。公开版使用通用、分区 A、分区 B 示例，按目录关键词自动分类。分类不提供访问控制。
 4. 手机推送和局域网看板可选。手机锁屏测试需用户同意后单独进行。
