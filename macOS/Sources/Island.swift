@@ -46,7 +46,7 @@ enum IslandChime {
     }
 }
 
-// 悬浮条、展开列表和主窗口共用一套颜色。只有窗口乙组参与桌面混合。
+// 悬浮条、展开列表和主窗口共用一套颜色。只有窗口背景参与桌面混合。
 let islandBase=Color(red:0.042,green:0.043,blue:0.062)
 let ink=Color.white
 let sub=Color.white.opacity(0.80)
@@ -228,6 +228,7 @@ struct PetStrip:View {
         return [label,task?.islandTitle,task?.percent.map{"\($0)%"},store.usage.quota.map{$0.label+"剩余 "+UsageText.percent($0.remaining)}].compactMap{$0}.joined(separator:"，")
     }
     var body:some View {
+        let joined=store.expanded && store.islandAnnouncement==nil && store.usageNotice==nil
         HStack(spacing:7) {
             if store.navigationHint != nil {
                 Image(systemName:"macwindow").font(.system(size:13)).foregroundStyle(amber)
@@ -238,7 +239,7 @@ struct PetStrip:View {
             } else if focus==nil && attention {
                 Image(systemName:attention ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                     .font(.system(size:14)).foregroundStyle(attention ? amber : mint)
-            } else {Wave(active:focus != nil).scaleEffect(0.73).frame(width:19,height:17)}
+            } else {Wave(active:focus != nil).scaleEffect(0.9).frame(width:24,height:21)}
             VStack(spacing:3) {
                 HStack(spacing:4) {
                     Text(label).font(.system(size:12,weight:.semibold)).foregroundStyle(decision==nil ? ink : amber)
@@ -260,14 +261,14 @@ struct PetStrip:View {
                         .font(.system(size:10,weight:.semibold)).foregroundStyle(accent)
                         .frame(width:11).accessibilityHidden(true)
                 }
-                if let job=focus,store.navigationHint==nil,store.transient==nil,decision==nil,job.percent != nil {
+                if let job=focus,store.navigationHint==nil,store.transient==nil,decision==nil {
                     ThinBar(percent:job.percent,color:accent)
                 }
             }
-        }.padding(.horizontal,12)
+        }.padding(.horizontal,17)
          .frame(width:store.compactWidth,height:StripGeometry.compact.height)
-         .background(islandBase,in:Capsule())
-         .overlay(Capsule().strokeBorder(.white.opacity(0.14),lineWidth:0.8))
+         .background(islandBase.opacity(joined ? 0 : 1),in:Capsule())
+         .overlay(Capsule().strokeBorder(.white.opacity(joined ? 0 : 0.14),lineWidth:0.8))
          .contentShape(Rectangle()).preferredColorScheme(.dark)
          .accessibilityLabel("任务岛，"+accessibleName)
          .accessibilityValue(store.expanded ? "已展开" : "已收起")

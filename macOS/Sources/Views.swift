@@ -36,6 +36,12 @@ struct ToolButton: View {
     }
 }
 
+// 标题与设置页始终取当前应用包的版本，避免升级后仍然显示上一版。
+private enum AppRelease {
+    static let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "开发版"
+    static let build=Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "测试"
+}
+
 // 设置窗口独立于悬浮条，位置和大小由用户调整。
 final class DashboardWindow:NSWindow {
     static let size=CGSize(width:620,height:484)
@@ -44,7 +50,7 @@ final class DashboardWindow:NSWindow {
         let frame=NSRect(origin:.zero,size:Self.size)
         super.init(contentRect:frame,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         sourceStore=store
-        title="任务岛设置 · 2.5.2（51）"
+        title="任务岛设置 · \(AppRelease.version)（\(AppRelease.build)）"
         appearance=NSAppearance(named:.darkAqua)
         backgroundColor=NSColor(calibratedWhite:0.10,alpha:1)
         isReleasedWhenClosed=false
@@ -154,7 +160,7 @@ private struct GeneralSettings:View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
                 VStack(alignment:.leading,spacing:12) {
-                    Text("任务岛 2.5.2 · 构建 51 · 预览版").hint()
+                    Text("任务岛 \(AppRelease.version) · 构建 \(AppRelease.build) · 预览版").hint()
                     setting("显示灵动岛",$store.showPet)
                     Divider()
                     HStack {

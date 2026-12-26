@@ -9,11 +9,11 @@ enum PeekMode {
 }
 
 enum StripGeometry {
-    static let compact=CGSize(width:176,height:34)
-    static let row:CGFloat = 27
-    static let width:CGFloat = 246
-    static let header:CGFloat = 28
-    static let limit:CGFloat = 208
+    static let compact=CGSize(width:234,height:40)
+    static let row:CGFloat = 42
+    static let width:CGFloat = 408
+    static let header:CGFloat = 34
+    static let limit:CGFloat = 278
 }
 
 // AppKit 的 Y 轴向上。先试上方，刚好贴到可用区域顶边仍然向上。
@@ -43,20 +43,31 @@ struct PopupOpening:Equatable {
     mutating func start(upward:Bool) {self.upward=upward;serial+=1}
 }
 
-struct PopupReveal:ViewModifier {
-    let opening:PopupOpening
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    func body(content:Content)->some View {
-        let reduced=reduceMotion
-        let pivot:UnitPoint=opening.upward ? .bottom : .top
-        return content.keyframeAnimator(initialValue:1.0,trigger:opening.serial) { view, progress in
-            let amount=reduced ? 1 : CGFloat(progress)
-            return view.scaleEffect(x:0.975+amount*0.025,y:0.91+amount*0.09,
-                                    anchor:pivot)
-                .opacity(0.58+Double(amount)*0.42)
-        } keyframes: { _ in
-            MoveKeyframe(0.0)
-            CubicKeyframe(1.0,duration:0.16)
+private struct CompletionMark:View {
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @HoverFlag private var drawn:CGFloat=0
+    var body:some View {
+        let progress:CGFloat = reduced ? 1 : drawn
+        ZStack {
+            Circle().fill(mint.opacity(0.13))
+            Circle().stroke(mint.opacity(0.5*(1-progress)),lineWidth:1.5).scaleEffect(1+progress*0.55)
+            Path { path in
+                path.move(to:CGPoint(x:9,y:17))
+                path.addLine(to:CGPoint(x:14,y:22))
+                path.addLine(to:CGPoint(x:24,y:11))
+            }.trim(from:0,to:progress).stroke(mint,style:StrokeStyle(lineWidth:2.6,lineCap:.round,lineJoin:.round))
+        }.frame(width:34,height:34)
+        .task {
+            guard !reduced else {return}
+            try? await Task.sleep(nanoseconds:160_000_000)
+            guard !Task.isCancelled else {return}
+            let start=ProcessInfo.processInfo.systemUptime
+            while !Task.isCancelled {
+                let t=min(1,(ProcessInfo.processInfo.systemUptime-start)/0.42)
+                drawn=CGFloat(t*(2-t))
+                if t>=1 {break}
+                try? await Task.sleep(nanoseconds:16_000_000)
+            }
         }
     }
 }
@@ -64,7 +75,7 @@ struct PopupReveal:ViewModifier {
 struct PeekPlan {
     let groups:[ProgramGroup]
     let folded:Set<String>
-    static let titleWidth:CGFloat=150
+    static let titleWidth:CGFloat=290
     static let dismissWidth:CGFloat=22
     static func titleWidth(for job:Job)->CGFloat {titleWidth - (job.canDismissPending ? dismissWidth : 0)}
     static let font=NSFont.systemFont(ofSize:11.5,weight:.medium)
@@ -252,6 +263,7 @@ struct PeekStrip:View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ObservedObject var store:Store
     var shownPlan:PeekPlan?=nil
+    var joined=false
     var body:some View {
         let plan=shownPlan ?? store.peekPlan
         ScrollView(.vertical) {
@@ -295,9 +307,10 @@ struct PeekStrip:View {
             }
         }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
          .padding(6).frame(width:StripGeometry.width)
-         .background(islandBase.opacity(reduceTransparency ? 1 : store.panelOpacity),in:RoundedRectangle(cornerRadius:15))
-         .overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.13),lineWidth:0.8).allowsHitTesting(false))
-         .modifier(PopupReveal(opening:store.peekOpening))
+         .padding(store.peekOpening.upward ? .bottom : .top,joined ? StripGeometry.compact.height : 0)
+         .background(islandBase.opacity(reduceTransparency ? 1 : store.panelOpacity),in:RoundedRectangle(cornerRadius:22))
+         .overlay(RoundedRectangle(cornerRadius:22).strokeBorder(.white.opacity(0.13),lineWidth:0.8).allowsHitTesting(false))
+
          .preferredColorScheme(.dark)
     }
 }
@@ -426,6 +439,7 @@ private extension Job {
         return ceil(rect.height)
     }
     var toastHeight:CGFloat {
+        if phase == .done {return 106}
         if needsInput {return 42+max(18,min(40,textHeight(width:198)))}
         let timerWidth=(clock(updated) as NSString).size(withAttributes:[.font:NSFont.monospacedDigitSystemFont(ofSize:10.5,weight:.regular)]).width
         return 40+max(18,min(55,textHeight(width:208-ceil(timerWidth))))
@@ -465,8 +479,10 @@ private struct IslandAnnouncement:View {
         Button {store.openFromIsland(job)} label:{
             VStack(alignment:.leading,spacing:6) {
                 HStack(spacing:5) {
+                    if job.phase == .done {CompletionMark()} else {
                     Image(systemName:job.needsInput ? "questionmark.circle.fill" : job.statusSymbol)
                         .foregroundStyle(job.phase.tint)
+                    }
                     Text(job.needsInput ? job.shortProgram : job.islandProgram).foregroundStyle(sub).lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength:4)
                     Text(job.phaseLabel).foregroundStyle(job.phase.tint).fontWeight(job.needsInput ? .semibold : .medium).fixedSize()
@@ -485,8 +501,8 @@ private struct IslandAnnouncement:View {
                 }
             }.padding(.horizontal,13).frame(height:job.toastHeight).contentShape(Rectangle())
         }.buttonStyle(IslandRowStyle(radius:15))
-         .background(islandBase.opacity(opaque ? 1 : max(0.72,store.panelOpacity)),in:RoundedRectangle(cornerRadius:15))
-         .overlay(RoundedRectangle(cornerRadius:15).strokeBorder(job.needsInput ? amber.opacity(0.56) : Color.white.opacity(0.15),lineWidth:0.8).allowsHitTesting(false))
+         .background(islandBase.opacity(opaque ? 1 : max(0.72,store.panelOpacity)),in:RoundedRectangle(cornerRadius:22))
+         .overlay(RoundedRectangle(cornerRadius:22).strokeBorder(job.needsInput ? amber.opacity(0.56) : Color.white.opacity(0.15),lineWidth:0.8).allowsHitTesting(false))
          .help(job.islandTitle)
          .accessibilityHint("打开原任务")
          .preferredColorScheme(.dark)
@@ -494,8 +510,13 @@ private struct IslandAnnouncement:View {
 }
 
 struct IslandSurface:View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private var visible:Bool {store.expanded || store.islandAnnouncement != nil || store.usageNotice != nil}
     @ObservedObject var store:Store
     var body:some View {
+        let pivot:UnitPoint=store.peekOpening.upward ? .bottom : .top
+        ZStack {
+          if visible {
         VStack(spacing:4) {
             if let job=store.islandAnnouncement {
                 IslandAnnouncement(store:store,job:job).id(job.openedKey)
@@ -503,8 +524,12 @@ struct IslandSurface:View {
                 UsageToast(controller:store.usage,notice:notice)
             }
             if store.expanded && (store.islandAnnouncement==nil || !store.islandList.groups.isEmpty) {
-                PeekStrip(store:store,shownPlan:store.islandList)
+                PeekStrip(store:store,shownPlan:store.islandList,joined:store.islandAnnouncement==nil && store.usageNotice==nil)
             }
-        }.frame(width:StripGeometry.width)
+        }.frame(width:store.islandAnnouncement?.phase == .done && !store.expanded ? 372 : StripGeometry.width)
+          .transition(.scale(scale:0.57,anchor:pivot).combined(with:.opacity))
+          }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+         .animation(reduced ? nil : (visible ? .spring(duration:0.54,bounce:0.17) : .easeInOut(duration:0.32)),value:visible)
     }
 }

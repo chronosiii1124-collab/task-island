@@ -92,7 +92,26 @@ final class Delegate:NSObject,NSApplicationDelegate {
         store.jobs=[sample]
         _=store.noticesForCurrentJobs()
         redraw()
-        DispatchQueue.main.asyncAfter(deadline:.now()+1.1) { [self] in
+        let motion=CommandLine.arguments.contains("--motion")
+        if motion {
+            store.soundEnabled=false
+            let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
+            let build=Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? ""
+            print("settingsVersion=\(window.title.contains(version+"（"+build+"）"))")
+            // 模拟快速收起并再次固定，确认旧的关闭回调不会误关新面板。
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.15) { [self] in
+                if !store.expanded {togglePeek()}
+                print("expanded=\(peekPanel.isVisible && peekPanel.frame.contains(pet.frame))")
+            }
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.75) { [self] in hidePeek() }
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.85) { [self] in togglePeek() }
+            DispatchQueue.main.asyncAfter(deadline:.now()+1.35) { [self] in
+                print("reopened=\(peekPanel.isVisible && !peekPanel.ignoresMouseEvents && store.expanded)")
+                hidePeek()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+(motion ? 1.95 : 1.1)) { [self] in
+            if motion {print("collapsed=\(!peekPanel.isVisible && pet.alphaValue==1)")}
             sample.phase = choice ? .waiting : .done
             sample.updated=Date().timeIntervalSince1970
             if choice {sample.questionAt=sample.updated}
@@ -107,11 +126,13 @@ final class Delegate:NSObject,NSApplicationDelegate {
             print("events=\(events.count) repeats=\(repeated) shown=\(shown) soundStarted=\(sound) key=\(peekPanel.isKeyWindow) accessibility=\(store.accessOK)")
             DispatchQueue.main.asyncAfter(deadline:.now()+(choice ? 6.1 : 7.1)) { [self] in
                 store.advanceIsland(at:ProcessInfo.processInfo.systemUptime)
-                if choice {print("retained=\(store.decisions.count==1)")}
-                print("expired=\(store.islandAnnouncement==nil) hidden=\(!peekPanel.isVisible) unread=\(store.completed.count) settings=\(window.isVisible)")
-                UserDefaults.standard.removePersistentDomain(forName:suite)
-                fflush(stdout)
-                NSApp.terminate(nil)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { [self] in
+                    if choice {print("retained=\(store.decisions.count==1)")}
+                    print("expired=\(store.islandAnnouncement==nil) hidden=\(!peekPanel.isVisible) unread=\(store.completed.count) settings=\(window.isVisible)")
+                    UserDefaults.standard.removePersistentDomain(forName:suite)
+                    fflush(stdout)
+                    NSApp.terminate(nil)
+                }
             }
         }
     }
@@ -119,27 +140,52 @@ final class Delegate:NSObject,NSApplicationDelegate {
         pet.clamp()
         positionPeek()
     }
+    private var pendingHide:DispatchWorkItem?
     func positionPeek(){
         guard store.showPet, store.expanded || store.islandAnnouncement != nil || store.usageNotice != nil,
               let screen=pet.screen ?? NSScreen.main else {
-            if peekPanel.isVisible {peekPanel.orderOut(nil)}
+            pet.alphaValue=1
+            pet.hasShadow=true
+            guard peekPanel.isVisible, pendingHide == nil else {return}
+            if !store.showPet || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                peekPanel.orderOut(nil)
+                return
+            }
+            peekPanel.ignoresMouseEvents=true
+            let hide=DispatchWorkItem { [weak self] in
+                self?.peekPanel.orderOut(nil)
+                self?.pendingHide=nil
+            }
+            pendingHide=hide
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.32,execute:hide)
             return
         }
+        pendingHide?.cancel()
+        pendingHide=nil
+        peekPanel.ignoresMouseEvents=false
+        let joined=store.expanded && store.islandAnnouncement==nil && store.usageNotice==nil
+        let completed = !store.expanded && store.islandAnnouncement?.phase == .done
+        var size=store.islandSize
+        if completed {size.width=372}
         let placement=PopupPlacement(anchor:pet.frame,visible:screen.visibleFrame,
-                                     size:store.islandSize,gap:4)
-        if peekPanel.frame != placement.frame {
-            peekPanel.setFrame(placement.frame,display:true)
+                                     size:size,gap:completed ? -pet.frame.height : 0)
+        let frame=joined ? placement.frame.union(pet.frame) : placement.frame
+        if peekPanel.frame != frame {
+            peekPanel.setFrame(frame,display:true)
             peekPanel.invalidateShadow()
         }
-        if !peekPanel.isVisible {
+        if !peekPanel.isVisible || store.peekOpening.upward != placement.upward {
             store.peekOpening.start(upward:placement.upward)
-            peekPanel.orderFrontRegardless()
         }
+        pet.hasShadow = !joined
+        pet.alphaValue=completed ? 0 : 1
+        if !peekPanel.isVisible {peekPanel.orderFrontRegardless()}
+        if joined && pet.isVisible {peekPanel.order(.below,relativeTo:pet.windowNumber)}
     }
     func hidePeek(){
         closeRequest?.cancel()
         if store.expanded {store.peek = .closed}
-        peekPanel.orderOut(nil)
+        positionPeek()
     }
     func togglePeek(){
         closeRequest?.cancel()
