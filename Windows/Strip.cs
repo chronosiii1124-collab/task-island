@@ -1,3 +1,4 @@
+using System.Windows.Media.Animation;
 using System.Collections.Generic;
 using System;
 using System.IO;
@@ -46,26 +47,89 @@ sealed partial class Island {
         var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
         SetStyle(handle,-20,GetStyle(handle,-20)|0x08000000|0x80);
     }
+    readonly Border pulse=new(){Height=2,Width=88,VerticalAlignment=VerticalAlignment.Bottom,
+        Visibility=Visibility.Collapsed,IsHitTestVisible=false};
+    void AddPulse(Grid face){
+        var gradient=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};
+        gradient.GradientStops.Add(new GradientStop(Colors.Transparent,0));
+        gradient.GradientStops.Add(new GradientStop(Colors.SkyBlue,.45));
+        gradient.GradientStops.Add(new GradientStop(Colors.Plum,.72));
+        gradient.GradientStops.Add(new GradientStop(Colors.Transparent,1));
+        pulse.Background=gradient;
+        var shift=new TranslateTransform();
+        pulse.RenderTransform=shift;
+        pulse.IsVisibleChanged+=(_,_)=>shift.BeginAnimation(TranslateTransform.XProperty,
+            pulse.IsVisible ? new DoubleAnimation(-58,58,TimeSpan.FromSeconds(1.2)){
+                AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}} : null);
+        face.Children.Add(pulse);
+    }
     readonly ProgressBar progress=new(){Height=2,Margin=new Thickness(19,0,19,3),VerticalAlignment=VerticalAlignment.Bottom,
         Foreground=Lilac,Background=StyleKit.Color("#30FFFFFF"),BorderThickness=new Thickness(0),Visibility=Visibility.Collapsed};
     void PositionPanel(){
-        if(checking){panel.Measure(new Size(286,400));return;}
-        panel.Measure(new Size(286,double.PositiveInfinity));
+        // Measure the header on its final edge, including the first time the list opens.
+        if(DockPanel.GetDock(header) is not (Dock.Top or Dock.Bottom))DockPanel.SetDock(header,Dock.Top);
+        if(checking){panel.Measure(new Size(408,400));return;}
+        panel.Measure(new Size(408,double.PositiveInfinity));
         var visual=System.Windows.PresentationSource.FromVisual(this);
         var bounds=System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).WorkingArea;
         var origin=PointToScreen(new Point(0,0));
         double scale=visual?.CompositionTarget?.TransformToDevice.M22??1;
         bool above=(origin.Y-bounds.Top)/scale>=panel.DesiredSize.Height+5;
         popup.Placement=above?PlacementMode.Top:PlacementMode.Bottom;
-        popup.VerticalOffset=above?-4:4;popup.HorizontalOffset=(Width-panel.DesiredSize.Width)/2;
-        arrow.Text="⌄";popup.IsOpen=true;
+        DockPanel.SetDock(header,above?Dock.Bottom:Dock.Top);
+        summary.Text=$"{Jobs.Count(row=>row.Phase is "waiting" or "running")} 项活跃    "+(above?"⌄":"⌃");
+        popup.VerticalOffset=above?Height:-Height;popup.HorizontalOffset=(Width-panel.DesiredSize.Width)/2;
+        panel.RenderTransformOrigin=new Point(.5,above?1:0);
+        bool reveal=!popup.IsOpen||retracting;
+        arrow.Text=above?"⌄":"⌃";popup.IsOpen=true;
+        if(reveal)AnimatePanel(true);
+        ((UIElement)Content).Opacity=0;
     }
     void ShowList(){
-        if(IsMouseCaptured||ContextMenu?.IsOpen==true)return;
-        autoCard=false;panel.Child=scroll;lastRender="";Render();PositionPanel();
+        if(IsMouseCaptured||header.IsMouseCaptured||ContextMenu?.IsOpen==true)return;
+        autoCard=false;
+        panel.Child=expandedBody;
+        lastRender="";
+        // A quick return while the previous card is shrinking must render the current jobs.
+        Render(forceList:true);
+        PositionPanel();
     }
-    void HideList(){
-        pinned=autoCard=false;popup.IsOpen=false;arrow.Text="⌃";
+    bool retracting;
+    int motionId;
+    void AnimatePanel(bool expand){
+        int id=++motionId;
+        bool reversing=retracting;
+        retracting=!expand;
+        panel.IsHitTestVisible=expand;
+        var scale=panel.RenderTransform is ScaleTransform { IsFrozen:false } activeScale ? activeScale : new ScaleTransform();
+        panel.RenderTransform=scale;
+        if(checking||!SystemParameters.ClientAreaAnimation){
+            panel.BeginAnimation(OpacityProperty,null);
+            panel.RenderTransform=Transform.Identity;
+            if(!expand)popup.IsOpen=false;
+            retracting=false;
+            return;
+        }
+        var duration=TimeSpan.FromMilliseconds(expand?540:320);
+        DoubleAnimation Motion(double from,double to)=>new(from,to,duration){
+            EasingFunction=expand?new BackEase{Amplitude=.42,EasingMode=EasingMode.EaseOut}
+                                :new CubicEase{EasingMode=EasingMode.EaseInOut}};
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty,Motion(expand&&!reversing?.57:scale.ScaleX,expand?1:.57));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty,Motion(expand&&!reversing?.12:scale.ScaleY,expand?1:.12));
+        var fade=new DoubleAnimation(expand&&!reversing?0:panel.Opacity,expand?1:0,
+            TimeSpan.FromMilliseconds(expand?180:320));
+        if(!expand)fade.Completed+=(_,_)=>{
+            if(id!=motionId)return;
+            popup.IsOpen=false;
+            retracting=false;
+        };
+        panel.BeginAnimation(OpacityProperty,fade);
+    }
+    void HideList(bool animate=false){
+        pinned=autoCard=false;arrow.Text="⌃";
+        ((UIElement)Content).Opacity=1;
+        if(animate&&popup.IsOpen){AnimatePanel(false);return;}
+        ++motionId;retracting=false;popup.IsOpen=false;
     }
     void BindTask(FrameworkElement element,Job row){
         bool pressed=false;
@@ -84,7 +148,7 @@ sealed partial class Island {
     void ShowCard(Job row){
         autoCard=true;
         var color=Status(row);
-        var body=new StackPanel{Width=242,Margin=new Thickness(6,4,6,5),Cursor=Cursors.Hand,Background=Brushes.Transparent};
+        var body=new StackPanel{Width=row.Phase=="done"?292:334,Margin=new Thickness(6,4,6,5),Cursor=Cursors.Hand,Background=Brushes.Transparent};
         var top=new DockPanel();
         var phase=Single(row.Label,12,color,true);
         DockPanel.SetDock(phase,Dock.Right);top.Children.Add(phase);
@@ -97,14 +161,33 @@ sealed partial class Island {
         DockPanel.SetDock(span,Dock.Right);foot.Children.Add(span);
         foot.Children.Add(Single("开始  "+row.StartedAt,11.5,Muted));body.Children.Add(foot);
         BindTask(body,row);
-        panel.Child=body;PositionPanel();
+        if(row.Phase=="done"){
+            var card=new StackPanel{Orientation=Orientation.Horizontal};
+            var badge=new Grid{Width=40,Height=40,Margin=new Thickness(0,0,7,0)};
+            var halo=new System.Windows.Shapes.Ellipse{Fill=StyleKit.Color("#205FE7BE"),Stroke=Mint,StrokeThickness=1};
+            var tick=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 10,20 L 17,27 L 30,13"),
+                Stroke=Mint,StrokeThickness=3,StrokeLineJoin=PenLineJoin.Round,
+                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                StrokeDashArray=new DoubleCollection{12,12}};
+            badge.Children.Add(halo);badge.Children.Add(tick);
+            card.Children.Add(badge);card.Children.Add(body);BindTask(badge,row);
+            panel.Child=card;
+            if(SystemParameters.ClientAreaAnimation&&!checking){
+                tick.StrokeDashOffset=12;
+                tick.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
+                    new DoubleAnimation(12,0,TimeSpan.FromMilliseconds(420)){BeginTime=TimeSpan.FromMilliseconds(160)});
+                halo.BeginAnimation(OpacityProperty,new DoubleAnimation(1,.38,TimeSpan.FromMilliseconds(680)));
+            }
+        }else panel.Child=body;
+        PositionPanel();
     }
-    void Render(){
+    void Render(bool forceList=false){
         var now=Monitor.Clock();
         var current=activity.Queue.Current;
         var active=Jobs.Where(j=>j.Phase=="running").ToArray();
         var decisions=Jobs.Where(j=>j.Phase=="waiting").ToArray();
         var focus=active.FirstOrDefault();
+        if(popup.IsOpen&&!autoCard)summary.Text=$"{active.Length+decisions.Length} 项活跃    "+(popup.Placement==PlacementMode.Top?"⌄":"⌃");
         bool showTime=false;
         caption.Foreground=White;
         if(Ticks<hintUntil)caption.Text=hint;
@@ -116,6 +199,7 @@ sealed partial class Island {
             caption.Text=active.Length>1?$"{active.Length} 项进行中":focus.ShortName+(focus.Clock(now).Length>5?"":" 进行中");
             showTime=true;
         }else caption.Text=Jobs.Count==0?"暂无任务":$"{Jobs.Count} 项未读";
+        pulse.Visibility=showTime && focus?.Percent==null && SystemParameters.ClientAreaAnimation ? Visibility.Visible : Visibility.Collapsed;
         if(showTime&&active.Length==1&&focus?.Percent is int percent){
             progress.Value=percent;progress.Visibility=Visibility.Visible;
         }else progress.Visibility=Visibility.Collapsed;
@@ -130,7 +214,7 @@ sealed partial class Island {
         }
         elapsed.Text=showTime?focus!.Clock(now):"";
         elapsed.Visibility=showTime?Visibility.Visible:Visibility.Collapsed;
-        if(autoCard||panel.Child!=scroll||(!popup.IsOpen&&lastRender.Length>0))return;
+        if(!forceList&&(retracting||autoCard||panel.Child!=expandedBody||(!popup.IsOpen&&lastRender.Length>0)))return;
         var apps=Prefs.Apps.Where(a=>a.Enabled).Select(a=>a.Name).Concat(Jobs.Select(j=>j.App)).Distinct()
             .OrderBy(app=>Jobs.Any(j=>j.App==app&&j.Phase=="waiting")?0:Jobs.Any(j=>j.App==app&&j.Phase=="running")?1:2).ToList();
         var signature="list/"+string.Join("|",apps.Select(app=>app+GroupState(app)+folded.Contains(app)))+
@@ -172,7 +256,7 @@ sealed partial class Island {
             heading.Children.Add(label);list.Children.Add(heading);
             if(!folded.Contains(app))foreach(var row in items)list.Children.Add(TaskRow(row,now,items.Count(j=>j.DisplayName==row.DisplayName)>1));
         }
-        if(popup.IsOpen)PositionPanel();
+        if(!forceList && popup.IsOpen)PositionPanel();
     }
     string GroupState(string app){
         var rows=Jobs.Where(j=>j.App==app).ToList();

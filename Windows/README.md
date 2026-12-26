@@ -1,7 +1,11 @@
 # 任务岛 · Windows 内测源码
 
-**2.6.2 · 构建 54 · x64 · LWQ**
+**2.7.0 · 构建 55 · x64 · LWQ**
 支持 Codex、Orca、Antigravity、DeepSeek Harness 和 Muse（窗口识别）。按项目选择来源，悬停查看任务，单击尝试定位原对话。支持本地手动任务、30 秒体验、独立短音、系统托盘和可选的 Bark、ntfy、WxPusher 通知和扫码只读看板。详见[使用及隐私说明](使用说明.txt)。
+
+## 2.7.0 构建 55
+
+悬停展开任务列表，单击标题栏固定或收起。完成提醒带有绿色对勾，待确认提醒使用琥珀色。关闭系统动画效果后，面板可直接切换。升级前先退出旧进程，解压至新目录，保留已有配置。
 
 ## 首次启动
 自动查找安装和运行状态，并从本机近 30 天的客户端索引、摘要及 DeepSeek Harness 会话元数据推荐最多 20 个项目。只保留目录、软件和时间作为候选。确认后才跟进所选来源并试跑。无记录时可手选，Muse 仅按窗口识别。跳过后可在「添加来源」再次打开向导。已有项目和来源不变。
@@ -12,7 +16,7 @@
 
 从任务详情切到项目排行或模型对比时，按用量增量发生的时间重新统计。子代理合并覆盖悬浮条、任务明细与用量提醒，依据索引父子关系和唯一可归属的父轮次，不能归属时独立显示。额度趋势按套餐和窗口展示，从本地日志重建。续航按相同重置时间的样本估算，至少 3 个点、跨度 10 分钟、当前快照在十分钟内且没有未确认的下降。多人或多设备共享可能影响结果。Windows 使用当前用户本地 SQLite，按自动分区或手选目录组合隔离。存入计数、时间、模型、匿名项目标识、轮次关系与额度快照，原始对话名和项目路径不写入用量库。关闭保留缓存，清空当前范围会暂停监控，不删除原日志。仅缓存的历史名称为代号。
 
-## 2.6.2 构建 54
+## 用量核对与历史记录
 
 用量中心显示全时段自动对账。索引提供 tokens_used 时与日志末次累计比较，另核对任务与逐笔增量。重新核对会重读文件。本地 sessions 与 archived_sessions 下最多五层的历史分段需通过会话、账号、路径、序号、时间、字节边界和用量检查。无法确认的分段不并入，跨目录旧分支及缺失索引的父会话还需唯一文件和明确的身份关联。曲线保留原始值，预测使用最近一小时，单点小幅回落必须有后续确认。Orca 按当前用户漫游目录中的本机会话映射与窗口标识尝试定位，重复映射不用于确认。
 
@@ -40,7 +44,7 @@ python pack.py
 
 ```powershell
 $exe = (Resolve-Path .\TaskIsland.exe).Path
-if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '2.6.2.54') { throw 'Wrong build' }
+if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '2.7.0.55') { throw 'Wrong build' }
 $info = [System.Diagnostics.ProcessStartInfo]::new($exe, '--startup-check')
 $info.UseShellExecute = $false
 $info.WorkingDirectory = Split-Path -Parent $exe

@@ -17,8 +17,8 @@ sealed partial class Island {
     [DllImport("advapi32.dll",SetLastError=true)]
     static extern bool IsTokenRestricted(IntPtr token);
 
-    const string Build="2.6.2.54";
-    const string WakeName=@"Local\LWQ_TaskIsland_Show_b54";
+    const string Build="2.7.0.55";
+    static readonly string WakeName=@"Local\LWQ_TaskIsland_Show_b"+Build.Split('.')[^1];
     readonly Dictionary<string,SignalHistory> traces=new();
     readonly List<Job> catalog=new();
     internal IEnumerable<Job> Searchable=>Prefs.LocalTasks.Concat(input).Concat(catalog)

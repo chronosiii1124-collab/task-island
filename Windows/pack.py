@@ -23,6 +23,15 @@ app,src=base+'-x64'+suffix,base+'-Source'+suffix
 def require(condition,detail):
     if not condition: raise ValueError(detail)
 
+# Refuse mixed-version bundles: a stale wake event can hand a launch to the previous version.
+desktop=(root/'DesktopSupport.cs').read_text(encoding='utf-8')
+require(f'const string Build="{file_version}"' in desktop,'Desktop version mismatch')
+require("""LWQ_TaskIsland_Show_b"+Build.Split('.')[^1]""" in desktop,'Wake event must follow build number')
+build_number=file_version.rsplit('.',1)[1]
+require(f'构建 {build_number}。' in (root/'Island.cs').read_text(encoding='utf-8'),'Conflict message version mismatch')
+require(f'{v} ({build_number})' in (root/'Options.cs').read_text(encoding='utf-8'),'Settings version mismatch')
+require(f'{v} · 构建 {build_number}' in (root/'使用说明.txt').read_text(encoding='utf-8'),'Instructions version mismatch')
+
 def audit(f):
     require(f.is_file() and not f.is_symlink(),f.name)
     data=f.read_bytes()

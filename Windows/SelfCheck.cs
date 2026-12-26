@@ -59,13 +59,22 @@ sealed partial class Island {
             test.activity.Update(test.Prefs,[a,b],now);
             test.ShowList();
             if(test.Jobs.Count!=2 || test.list.Children.Count<4)throw new InvalidDataException();
+            if(test.Width!=234 || test.Height!=40 || test.panel.DesiredSize.Width!=408 ||
+               test.panel.DesiredSize.Height<=test.Height || test.panel.Child!=test.expandedBody ||
+               !WakeName.EndsWith("_b"+Build.Split('.')[^1],StringComparison.Ordinal))throw new InvalidDataException();
+            test.HideList();
+            test.ShowList();
+            if(test.panel.Child!=test.expandedBody || test.list.Children.Count<4)throw new InvalidDataException();
             var done=a with {Phase="done",Updated=now+1};
             var pending=b with {Phase="waiting",Updated=now+2};
             var events=test.activity.Update(test.Prefs,[done,pending],now+2);
             if(events.Count!=2)throw new InvalidDataException();
             foreach(var t in new[]{0,7}){
                 if(!test.activity.Queue.Advance(test.Jobs,t))throw new InvalidDataException();
-                test.ShowCard(test.activity.Queue.Current!);
+                var current=test.activity.Queue.Current!;
+                test.ShowCard(current);
+                if(!test.autoCard || test.panel.Child is not StackPanel card ||
+                    (card.Orientation==Orientation.Horizontal)!=(current.Phase=="done"))throw new InvalidDataException();
             }
             test.activity.Queue.Advance(test.Jobs,15);
             if(test.activity.Queue.Current!=null)throw new InvalidDataException();

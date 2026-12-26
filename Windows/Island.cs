@@ -71,10 +71,13 @@ sealed partial class Island:Window {
     readonly TextBlock caption=StyleKit.Single("暂无任务",12,StyleKit.White,true);
     readonly TextBlock elapsed=StyleKit.Single("",12,StyleKit.Lilac,true);
     readonly TextBlock arrow=StyleKit.Text("⌃",15,StyleKit.Lilac,true);
-    readonly Popup popup=new(){AllowsTransparency=true,StaysOpen=true,PopupAnimation=PopupAnimation.Fade};
+    readonly Popup popup=new(){AllowsTransparency=true,StaysOpen=true,PopupAnimation=PopupAnimation.None};
     readonly StackPanel list=new();
-    readonly ScrollViewer scroll=new(){Width=258,MaxHeight=248,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+    readonly ScrollViewer scroll=new(){Width=382,MaxHeight=248,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     readonly Border panel;
+    readonly DockPanel expandedBody=new();
+    readonly DockPanel header=new(){Height=40,Background=Brushes.Transparent,LastChildFill=true};
+    readonly TextBlock summary=StyleKit.Single("",12,StyleKit.Muted);
     readonly System.Windows.Forms.NotifyIcon tray=new();
     readonly HashSet<string> folded=new();
     List<Job> input=new();
@@ -106,7 +109,7 @@ sealed partial class Island:Window {
                 }
                 Thread.Sleep(80);
             }
-            MessageBox.Show("另一个版本的任务岛仍在运行。请从旧版悬浮条右键菜单，或设置 → 通用设置 → 退出任务岛，正常退出后再打开构建 54。未替换或终止旧进程。","任务岛 · 版本冲突");
+            MessageBox.Show("另一个版本的任务岛仍在运行。请从旧版悬浮条右键菜单，或设置 → 通用设置 → 退出任务岛，正常退出后再打开构建 55。未替换或终止旧进程。","任务岛 · 版本冲突");
             return 30;
         }
         using var wake=new EventWaitHandle(false,EventResetMode.AutoReset,WakeName);
@@ -129,33 +132,43 @@ sealed partial class Island:Window {
         Phone=new(Prefs,new BarkVault());
         Title="任务岛";WindowStyle=WindowStyle.None;AllowsTransparency=true;Topmost=true;
         ShowInTaskbar=false;ShowActivated=false;ResizeMode=ResizeMode.NoResize;Background=Brushes.Transparent;
-        FontFamily=new FontFamily("Segoe UI, Microsoft YaHei UI");Width=188;Height=36;
+        FontFamily=new FontFamily("Segoe UI, Microsoft YaHei UI");Width=234;Height=40;
         PlaceIsland();
-        var content=new DockPanel{Margin=new Thickness(12,0,10,0)};
+        var content=new DockPanel{Margin=new Thickness(17,0,16,0)};
         var wave=StyleKit.Wave();DockPanel.SetDock(wave,Dock.Left);DockPanel.SetDock(arrow,Dock.Right);
         DockPanel.SetDock(elapsed,Dock.Right);elapsed.Margin=new Thickness(4,0,6,0);
         content.Children.Add(wave);content.Children.Add(arrow);content.Children.Add(elapsed);content.Children.Add(caption);
         var face=new Grid();
         face.Children.Add(content);
         face.Children.Add(progress);
-        Content=StyleKit.Box(face,StyleKit.Color("#F20B0B11"),18,0);
+        AddPulse(face);
+        Content=StyleKit.Box(face,StyleKit.Color("#FB0D0D13"),20,0);
         scroll.Content=list;
-        panel=StyleKit.Box(scroll,Glass(),15,7);
+        var logo=StyleKit.Wave();
+        DockPanel.SetDock(logo,Dock.Left);
+        DockPanel.SetDock(summary,Dock.Right);
+        header.Children.Add(logo);header.Children.Add(summary);
+        header.Children.Add(StyleKit.Single("当前任务",15,StyleKit.White,true));
+        expandedBody.Children.Add(header);expandedBody.Children.Add(scroll);
+        panel=StyleKit.Box(expandedBody,Glass(),24,12);
         popup.PlacementTarget=this;popup.Child=panel;popup.Placement=PlacementMode.Top;
         panel.MouseEnter+=(_,_)=>leave.Stop();panel.MouseLeave+=(_,_)=>leave.Start();
         MouseEnter+=(_,_)=>{leave.Stop();if(!autoCard)ShowList();};MouseLeave+=(_,_)=>leave.Start();
-        MouseLeftButtonDown+=(_,e)=>{dragged=false;down=e.GetPosition(this);CaptureMouse();};
-        MouseMove+=(_,e)=>{
-            if(!IsMouseCaptured||e.LeftButton!=MouseButtonState.Pressed||(e.GetPosition(this)-down).Length<5)return;
-            dragged=true;ReleaseMouseCapture();HideList();
+        void AttachDrag(FrameworkElement grip){
+        grip.MouseLeftButtonDown+=(_,e)=>{dragged=false;down=e.GetPosition(grip);grip.CaptureMouse();};
+        grip.MouseMove+=(_,e)=>{
+            if(!grip.IsMouseCaptured||e.LeftButton!=MouseButtonState.Pressed||(e.GetPosition(grip)-down).Length<5)return;
+            dragged=true;grip.ReleaseMouseCapture();HideList();
             try{if(Mouse.LeftButton==MouseButtonState.Pressed)DragMove();}catch(InvalidOperationException){return;}
             Prefs.Left=Left;Prefs.Top=Top;Save();
         };
-        MouseLeftButtonUp+=(_,_)=>{
-            ReleaseMouseCapture();if(dragged)return;
-            if(pinned)HideList();else{activity.Queue.Dismiss();pinned=true;ShowList();}
+        grip.MouseLeftButtonUp+=(_,_)=>{
+            grip.ReleaseMouseCapture();if(dragged)return;
+            if(pinned)HideList(true);else{activity.Queue.Dismiss();pinned=true;ShowList();}
         };
-        leave.Tick+=(_,_)=>{leave.Stop();if(!autoCard&&!pinned&&!IsMouseOver&&!panel.IsMouseOver)HideList();};
+        }
+        AttachDrag(this);AttachDrag(header);
+        leave.Tick+=(_,_)=>{leave.Stop();if(!autoCard&&!pinned&&!IsMouseOver&&!panel.IsMouseOver)HideList(true);};
         var menu=new ContextMenu();
         void Option(string name,Action action){var button=new MenuItem{Header=name};button.Click+=(_,_)=>action();menu.Items.Add(button);}
         Option("用量中心…",OpenUsage);Option("设置…",()=>Configure());Option("主屏顶部居中",()=>DockPrimary(false));Option("主屏右下角",()=>DockPrimary(true));Option("隐藏悬浮条",()=>SetVisible(false));menu.Items.Add(new Separator());Option("退出任务岛",Close);
@@ -305,7 +318,7 @@ sealed partial class Island:Window {
         var prev=activity.Queue.Current?.EventKey;
         var fresh=activity.Queue.Advance(Jobs,Ticks);
         var current=activity.Queue.Current;
-        if(autoCard && prev!=current?.EventKey)HideList();
+        if(autoCard && prev!=current?.EventKey)HideList(current==null);
         if(current==null){lastBanner="";return;}
         if(fresh&&Prefs.Sound && current.Phase is "done" or "waiting")Chime.Play(current.Phase=="waiting");
         if(lastBanner==current.EventKey)return;
