@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>任务岛</string>
+	<key>CFBundleExecutable</key>
+	<string>TaskIsland</string>
+	<key>CFBundleGetInfoString</key>
+	<string>任务岛 2.5.2 · 预览版 · LWQ</string>
+	<key>CFBundleIconFile</key>
+	<string>TaskIsland</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.taskisland.mac.pilot</string>
+	<key>CFBundleName</key>
+	<string>任务岛</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2.5.2</string>
+	<key>CFBundleVersion</key>
+	<string>51</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 LWQ</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>仅在开启手机看板后，允许手机在局域网内查看任务。</string>
+</dict>
+</plist>

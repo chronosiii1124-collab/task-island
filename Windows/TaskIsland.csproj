@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <Version>2.6.1</Version>
+    <FileVersion>2.6.1.53</FileVersion>
+    <Company>LWQ</Company>
+    <Authors>LWQ</Authors>
+    <Copyright>© 2026 LWQ</Copyright>
+    <Product>任务岛</Product>
+    <Description>任务岛 · Windows 内测版</Description>
+    <UseWindowsForms>true</UseWindowsForms>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    <ApplicationIcon>TaskIsland.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Keep WPF's native DLLs next to the EXE. The host can start before managed
+         code even when the user's default .net extraction directory is denied. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <Compile Remove="Tests/**/*.cs" />
+    <EmbeddedResource Include="Shared/detection.json" LogicalName="detection.json" />
+  </ItemGroup>
+</Project>

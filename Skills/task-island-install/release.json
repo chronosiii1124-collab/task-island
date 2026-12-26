@@ -1,0 +1,14 @@
+{
+  "macOS": {
+    "version": "2.5.2",
+    "tag": "dual-preview-mac2.5.2-win2.6.1-1",
+    "file": "TaskIsland-2.5.2-macOS-universal-b51.zip",
+    "sha256": "f3010e2bbdf57d9a2b4ca05095d85d57978384f08a7551c1441a9ccaec77eb7d"
+  },
+  "Windows": {
+    "version": "2.6.1",
+    "tag": "dual-preview-mac2.5.2-win2.6.1-1",
+    "file": "TaskIsland-2.6.1-Windows-x64-b53.zip",
+    "sha256": "267b881098a2d9453f41aeeac54318773beb629a64da7929d19e1ae36e437a7b"
+  }
+}

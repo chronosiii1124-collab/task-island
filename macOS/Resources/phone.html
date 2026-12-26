@@ -1,0 +1,101 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f5fb"><title>任务岛 · Mac 看板</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#f5f5fb;font:15px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#171821;max-width:580px;padding:max(24px,env(safe-area-inset-top)) 20px 44px}
+header,section,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin:4px 0 22px;font-weight:700;font-size:18px}
+#live{border-radius:25px;color:#187260;background:#dff7ee;padding:6px 11px;font-size:12px}#live.bad{color:#963f17;background:#ffdfc5}
+section{background:linear-gradient(115deg,#151520,#272641);color:white;padding:20px 18px;border-radius:24px;overflow:hidden}.wave{display:flex;align-items:center;gap:5px;padding-right:8px}.wave i{width:7px;border-radius:5px;background:#a99cff;height:22px}.wave i:nth-child(2){height:42px;background:#88acfa}.wave i:nth-child(3){height:60px}.wave i:nth-child(4){height:38px;background:#ceadfc}.wave i:first-child{background:#91ddff}.wave i:last-child{background:#f4ccff}h1{margin:10px 0 7px;font-size:26px;letter-spacing:-.4px}section small{color:#d4d3ea}section small:first-child{font-weight:600;letter-spacing:3px;color:#bdb8ff}nav{display:flex;gap:8px;margin:24px 0 16px}
+button{cursor:pointer;border:0;color:#595b73;background:#ededf6;border-radius:20px;padding:9px 15px;font:inherit;font-size:14px}button[aria-selected=true]{background:#20202d;color:white}
+article{background:white;border-radius:18px;padding:18px;margin-bottom:11px;border:1px solid #e7e7f1}.label{font-size:16px;font-weight:650;overflow-wrap:anywhere}
+small{color:#696b81;font-size:13px}strong{font-size:14px;white-space:nowrap;color:#23775a}.line+.line{margin-top:9px}.waiting strong,.failed strong{color:#b74f23}.stopped strong,.unknown strong{color:#696b81}
+.track{height:6px;margin-top:15px;overflow:hidden;border-radius:4px;background:#eeedf9}.track div{height:100%;border-radius:5px;background:#7664ee}.move{width:30%;animation:scan 2s ease-in-out infinite alternate}
+@keyframes scan{to{transform:translateX(235%)}}
+footer,#empty{text-align:center;padding:18px 0;color:#717185;font-size:13px}#alert{font-size:14px;color:#963f17;line-height:1.7}
+@media(prefers-reduced-motion:reduce){.move{animation:none}}
+#program{display:block;width:100%;padding:10px 14px;color:#302d50;border:1px solid #dfdff0;border-radius:14px;font:inherit;background:white}#program[hidden]{display:none}h2{font-size:15px;margin:19px 3px 9px;color:#454365}
+[hidden]{display:none!important}
+.task{width:100%;text-align:left;background:white;border-radius:17px;display:block;padding:16px;margin:0 0 11px;border:1px solid #e7e7f1;color:inherit}
+.task:active{background:#f1f0ff}.task:after{content:none}.jump{color:#777598;font-size:17px}
+.task .label,article .label{flex:1;min-width:0}.task strong{font-size:13px}.choice{border-color:#f3c88f}
+#back{padding:10px 0;margin:0 0 10px;background:transparent;color:#5550ad;font-weight:600}
+article .detail{border-top:1px solid #eeedf6;padding-top:14px;margin-top:16px;line-height:1.7;color:#606078;font-size:14px}
+nav{flex-wrap:wrap}nav button{flex:1;white-space:nowrap;padding:9px 6px}
+</style></head><body>
+<header><span>任务岛</span><span id="live">正在连接</span></header>
+<section><div><small>MAC 看板</small><h1 id="count">读取进度中</h1><small id="summary">请保持 Mac 在线</small></div><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section>
+<p id="alert" role="alert"></p>
+<button id="back" hidden>‹ 返回任务列表</button>
+<select aria-label="按软件筛选" id="program" hidden></select>
+<nav><button aria-selected="true">全部</button><button>进行中</button><button>待处理</button><button>已结束</button></nav>
+<main></main><footer>只读看板 · 每 3 秒更新</footer>
+<script>
+const $=q=>document.querySelector(q),key=location.hash.slice(1);
+const phases={running:'进行中',waiting:'待处理',done:'已完成',stopped:'已停止',failed:'失败',unknown:'状态未知'};
+const groups=[Object.keys(phases),['running'],['waiting','failed','unknown'],['done','stopped']];
+let selection=0,data,focusRoute=null;
+function item(type,name,text){const el=document.createElement(type);el.className=name;el.textContent=text;return el}
+function elapsed(t){t=Math.max(0,Math.floor(t));return t<60?t+' 秒':t<3600?Math.floor(t/60)+' 分 '+t%60+' 秒':Math.floor(t/3600)+' 小时 '+Math.floor(t%3600/60)+' 分'}
+function show(){
+ if(!data)return;
+ const picker=$('#program'), names=[...new Set(data.jobs.map(j=>j.program).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ const signature=JSON.stringify(names);
+ if(picker.dataset.groups!==signature){
+   const last=picker.value;picker.replaceChildren(new Option('所有软件',''));
+   names.forEach(name=>picker.add(new Option(name,name)));
+   picker.dataset.groups=signature;picker.value=names.includes(last)?last:'';
+ }
+ const focused=focusRoute!==null;
+ $('#back').hidden=!focused;picker.hidden=focused||!names.length;$('nav').hidden=focused;
+ const scoped=data.jobs.filter(j=>focused?j.route===focusRoute:!picker.value||j.program===picker.value);
+ const n=p=>scoped.filter(x=>x.phase===p).length;
+ const needs=scoped.filter(j=>j.needsInput).length;
+ const state=j=>j.needsInput?'等你确认':phases[j.phase];
+ const clock=t=>new Date(t*1000).toLocaleTimeString();
+ $('#count').textContent=focused?(scoped.length===1?state(scoped[0]):'这轮已不在岛上'):needs?needs+' 项等你确认':n('running')?n('running')+' 项进行中':'暂无运行任务';
+ $('#summary').textContent=focused?(scoped.length===1?'开始于 '+clock(scoped[0].start):'返回列表查看最新进度'):(needs?n('running')+' 项进行中':(n('waiting')+n('failed')+n('unknown'))+' 项待处理')+' · '+n('done')+' 项已完成';
+ const root=$('main');root.replaceChildren();
+ const buckets=new Map();
+ const rows=focused?(scoped.length===1?scoped:[]):scoped.filter(j=>groups[selection].includes(j.phase));
+ for(const j of rows.sort((a,b)=>Number(b.needsInput)-Number(a.needsInput))){
+  const key=j.program||'';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(j)
+ }
+ for(const [program,jobs] of buckets){
+  if(program)root.append(item('h2','',program+' · '+jobs.length+' 项'));
+  for(const j of jobs){
+  const el=item(focused?'article':'button',(focused?'':'task ')+j.phase+(j.needsInput?' choice':''),''),line=item('div','line',''),meta=item('div','line','');
+  const active=j.phase==='running',real=Number.isInteger(j.percent);
+  line.append(item('div','label',j.title),item('strong','',active&&real?j.percent+'%':state(j)));
+  if(!focused){
+    line.append(item('span','jump','›'));
+    el.onclick=()=>{focusRoute=j.route;show();$('#back').focus()};
+  }
+  meta.append(item('small','',[j.source,j.code].filter(Boolean).join('  ')), item('small','',elapsed((active?data.now:j.updated)-j.start)));
+  el.append(line,meta);
+  if(active){const track=item('div','track',''),fill=item('div',real?'':'move','');if(real)fill.style.width=j.percent+'%';track.append(fill);el.append(track)}
+  if(focused)el.append(item('div','detail',j.needsInput?'请在 Mac 原对话中确认。处理后这里会自动更新。':(active?'正在跟进这一轮，完成后会自动更新。':'最后更新于 '+clock(j.updated))));
+  root.append(el)
+  }
+ }
+ if(!root.children.length&&!focused)root.append(item('div','',data.jobs.length?'这里暂时没有任务':'暂无新任务'));
+ $('footer').textContent='更新于 '+new Date(data.now*1000).toLocaleTimeString()+' · 只读';
+}
+$('#program').onchange=show;
+$('#back').onclick=()=>{focusRoute=null;show()};
+const tabs=document.querySelectorAll('nav button');
+tabs.forEach((b,i)=>b.onclick=()=>{selection=i;tabs.forEach((c,k)=>c.setAttribute('aria-selected',i===k));show()});
+async function sync(){
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5000);
+ try{
+  const resp=await fetch('/jobs',{headers:{Authorization:'Bearer '+key},cache:'no-store',signal:ctl.signal});
+  if(!resp.ok)throw Error(resp.status);
+  data=await resp.json();show();
+  $('#live').textContent='● 已连接';$('#live').className='';
+  $('#alert').textContent=data.unavailable?'有项目暂时无法读取，请检查 Mac。':'';
+ }catch(err){
+  $('#live').textContent='已断开';$('#live').className='bad';
+  $('#alert').textContent=err.message==='401'?'连接码已失效，请在 Mac 上重新扫码。':'当前数据可能已过时。请检查 Mac 是否唤醒、两端是否在同一网络。';
+  document.querySelectorAll('.move').forEach(e=>e.style.animation='none');
+ }finally{clearTimeout(timer);setTimeout(sync,3000)}
+}
+sync()
+</script></body></html>

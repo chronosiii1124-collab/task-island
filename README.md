@@ -1,107 +1,41 @@
 # 任务岛 · Task Island
 
-在 Mac 上同时用几个 AI 工作时，把「还在跑」「等你选择」「本轮结束」放到一处。你可以切去做别的事，等任务岛提醒你回来。
+在桌面悬浮条里查看 AI 任务进度、待确认事项和完成提醒，点击任务尝试回到原对话。用量中心支持 Codex 和 Orca 的本地 Token 统计。
 
-**macOS 14+**　·　Apple 芯片与 Intel　·　简体中文　·　2.4.5 预览版
+![任务岛悬浮条，模拟任务演示](docs/running.jpg)
 
-**[下载 Mac 安装包](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.5-macos-preview.1/TaskIsland-2.4.5-macOS.dmg)**　·　[60 秒演示](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.0-macos-preview.1/TaskIsland-2.4.0-demo.mp4)　·　[源码 ZIP](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.4.5-macos-preview.1/TaskIsland-2.4.5-macOS-Source.zip)　·　[安装 Skill](Skills/task-island-install/SKILL.md)　·　[隐私说明](PRIVACY.md)
+## 下载双平台预览版
 
-> 预览版使用临时签名，尚未通过 Apple 公证。macOS 可能会拦截安装。开发者可[从源码构建](#从源码构建)。
+| 系统 | 安装包 | 使用方法 |
+| --- | --- | --- |
+| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.5.2 · 构建 51](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/TaskIsland-2.5.2-macOS-universal-b51.zip) | 解压，将任务岛.app 放入应用程序目录 |
+| Windows x64 | [Windows 2.6.1 · 构建 53](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/TaskIsland-2.6.1-Windows-x64-b53.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
+| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
 
-![三款 AI 正在处理不同任务，鼠标移到悬浮条后展开任务列表。模拟演示。](docs/running.jpg)
+[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.5.2-win2.6.1-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.1-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md)
 
-## 2.4.5 更新与升级
+Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名，尚未完成 Windows 真机验收。系统可能拦截打开。请保留系统安全保护。Windows ARM、32 位 Windows 和 Linux 暂无安装包。
 
-- 修复 Codex 切换双编号日志和长会话重新打开时可能漏掉任务的问题。
-- 已识别的活动会话暂时不可读时显示「待确认」，恢复后自动更新。其他可读会话继续显示。上次状态只保留在内存中。
-- 在「添加来源」点击「复制故障信息」，可查看日志大小、读取异常和待确认数量。内容不含对话正文、标题或路径。
+## 让 Agent 安装
 
-### 从旧版升级
+把下面这段话发给运行在目标电脑上的 Agent。
 
-- 新装无需添加项目文件夹。打开 Codex、反重力或 DeepSeek Harness 的开关，即可从该软件的近期本地会话中识别跨目录任务。不会遍历硬盘。
-- 老用户继续使用原目录。如需切换，在「添加来源」点「全部项目」，切换会清除各软件单独指定的目录并暂停跟进。确认后重新打开需要的开关。
-- 在「连接手机」点入 Bark 设备码框，可用 ⌘V 粘贴，⌘A 全选。
+> 请从 https://github.com/chronosiii1124-collab/task-island 安装任务岛。先阅读 Skills/task-island-install/SKILL.md，识别本机操作系统和原生架构，仅下载匹配的预览版并验证 SHA-256。保留已有安装和设置，不绕过系统安全检查。报告实际安装路径和启动结果。
 
-**从公开版 2.3.5 至 2.4.0 升级**　右键悬浮条退出任务岛，把新版拖到原安装目录，选择「替换」。同一 Mac 用户无需删除偏好或解除 Bark 绑定。重新打开后核对来源、手机开关和辅助功能权限。临时签名变化可能触发钥匙串重新授权，请核实应用来源。开启自动提醒的用户可发送一次锁屏测试，确认手机收到。旧版仍可从[上一版发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.4.0-macos-preview.1)下载。
+[安装步骤与脚本](Skills/task-island-install/SKILL.md) · [版本和摘要清单](Skills/task-island-install/release.json)
 
-## 少切几次窗口
+## 初次使用
 
-- **看进度**　鼠标停在悬浮条上，按软件看任务名和用时。有真实进度数据时才显示百分比。
-- **处理选择**　出现可识别的选择请求时，岛上会短暂显示橙色提示。选择仍在原软件中完成。
-- **看结果**　完成卡片停留约 7 秒。错过提醒也可以展开列表，查看未读结果。点任务可尝试返回原对话。
-- **清掉已读**　能确认已读的结果自动收起。按软件清理只隐藏提醒，不会删除原始对话。
+1. 从设置试跑 30 秒，检查悬浮条与提醒。
+2. 在添加来源中选择 AI 软件和测试项目。已有同名应用时先退出旧版，保留原目录备份。
+3. 右键进入用量中心。统计基于当前电脑可读的索引和日志，可能与服务端账单不同。公开版使用通用、分区 A、分区 B 示例，按目录关键词自动分类。分类不提供访问控制。
+4. 手机推送和局域网看板可选。手机锁屏测试需用户同意后单独进行。
 
-## 安装与试跑
+## 独立构建
 
-| 平台 | 当前状态 |
-| --- | --- |
-| Mac | 预览版。选择 macOS 的 DMG 或配套源码 ZIP |
-| Windows | 测试中，暂未开放下载 |
+两个平台使用独立源码和版本号。GitHub 自动生成的 Source code 压缩包包含整套源码。
 
-在[发行页](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.4.5-macos-preview.1)下载 Mac 预览版和 SHA-256 校验值。60 秒演示沿用旧版模拟画面，中文字幕在 2.4.0 发行页。新版设置见下图。
+- [macOS](macOS/) 使用 macOS 14+ 和 Swift 编译工具。在 macOS 目录运行 `bash build.sh`，产物在 `.build/任务岛.app`。
+- [Windows](Windows/) 使用 .NET 10 SDK 和 Python 3.10+。在 Windows 目录双击 Build.cmd。参阅[使用说明](Windows/使用说明.txt)和[验收清单](Windows/验收.md)。
 
-遇到系统拦截请停止安装，保留系统保护设置。参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
-
-1. 下载并打开 **TaskIsland-2.4.5-macOS.dmg**，将「任务岛」拖到「应用程序」，再从「应用程序」双击启动。已有公开预览版的用户请按上面的升级步骤操作。
-2. 在「添加来源」点 **试跑 30 秒**。无需真实 AI、手机绑定或辅助功能授权。
-3. 在「添加来源」开启需要跟进的软件，发起新对话即可。新装默认覆盖全部本地项目。只想看一个目录时，请先点「仅跟进指定目录」。
-
-![添加来源页面，首次启动未选择项目和软件](docs/first-run.png)
-
-右键悬浮条打开设置。隐藏后，点菜单栏的波形图标找回。退出后可按 ⌘ 空格搜索「任务岛」重新启动。
-
-### 找不到任务时
-
-- **软件和任务分开搜。** 在「添加来源」搜软件名。在「任务管理」按任务、项目或软件名筛选当前列表，可用空格组合关键词。这里不检索历史对话正文。
-- **新开一轮对话。** 确认软件开关已打开，清空搜索词，切回「全部」。若使用指定目录，检查对话所属目录和软件的单独设置。Codex 可按需包含子目录。
-- **只打开窗口时**，先确认会话仍在来源软件的侧栏里。辅助功能授权可帮助定位对话，基础本地记录检测无需这项授权。
-- **反馈问题时**，可在「添加来源」点「复制故障信息」。请勿提交设备码、原始会话文件或未遮挡的截图。
-
-[完整使用说明](使用说明.txt) · [隐私与权限](PRIVACY.md)
-
-### 从源码构建
-
-需要已登录桌面的 Mac、Apple 命令行开发工具及 macOS SDK。确认源码可信后，在源码根目录运行以下命令。
-
-```bash
-bash check.sh
-bash build.sh
-codesign --verify --deep --strict ".build/任务岛.app"
-open -R ".build/任务岛.app"
-```
-
-测试采用合成会话和模拟发送端。构建产物位于 `.build`。最后一步在访达中选中应用。签名完整性检查不能替代 Apple 公证。
-
-也可以把已解压的源码目录交给 Codex，提示它「请先阅读 Skills/task-island-install/SKILL.md，再帮我构建和安装任务岛。保留已有设置，不改系统权限。」
-
-![模拟的完成卡片展示软件、任务和用时](docs/complete.jpg)
-
-## iPhone 提醒
-
-可选用第三方应用 [Bark](https://apps.apple.com/cn/app/id1403753865)。iPhone 和 Mac 可以使用不同网络，Mac 需要保持运行、唤醒并联网。
-
-1. 在 iPhone 开启 Bark 的通知、锁定屏幕和声音。打开 Bark，在「复制」右侧的下拉菜单中选「复制Key」。`YOUR_KEY` 是示例占位符。
-2. 在 Mac 的「连接手机」里点入设备码框，按 **⌘V** 粘贴，再点「保存到本机」。可用 **⌘A** 全选替换，也可点「粘贴」。不要把设备码发给别人，也不要贴到公开反馈中。
-3. 锁定 iPhone，回到 Mac 发送锁屏测试。实际收到后再确认并打开自动提醒。用一个真实任务复测。
-
-预览版的手机提醒只展示软件名和状态，例如「Codex · 已完成」。项目名、对话和用时留在本机。[了解读取范围和发送的数据](PRIVACY.md)
-
-绑定后，在「连接手机」里点 **iPhone 铃声**。先选任务完成的声音，等你处理、失败或停止时可以跟随完成铃声，也可以单独选。原有用户沿用小步舞曲。点「试听」只向 iPhone 发一条试听通知，不确认锁屏测试，也不开启自动提醒。点「保存」后才会改变后续提醒。选「静音」仍会收到通知。
-
-![为三种任务状态分别设置 iPhone 铃声](docs/iphone-sounds.png)
-
-使用自己的声音时，先在 iPhone 上到 Bark 的「自定义铃声」导入音频。在任务岛的铃声菜单选「自定义名称…」，填入对应的铃声名。建议使用简短名称。试听和实际推送会把名称发给 Bark，不会上传音频文件，请勿填写隐私信息。手机没有同名铃声时，实际听到的声音可能不同。
-
-## 兼容范围
-
-| 软件 | 可以试什么 |
-| --- | --- |
-| Codex | 跨目录跟进并行对话、等待选择和已读状态。指定目录模式可包含子目录 |
-| Antigravity（反重力） | 识别进行中和本轮结束的会话 |
-| DeepSeek Harness | 读取本地任务记录，点击后尝试在侧栏定位原对话 |
-
-暂不包含 Muse。第三方软件更新、记录格式变化或权限不足可能影响识别。定位时请打开来源软件，确保目标会话在侧栏列表中。如果只能恢复窗口，提醒会保留。更多操作见[使用说明](使用说明.txt)。
-
-## 作者与许可
-
-© 2026 LWQ。任务岛以 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only）发布，按许可提供，不附带担保。第三方软件名称和标识归各自权利人所有。
+采用 [GPL-3.0](LICENSE)。第三方依赖的许可见对应目录及运行包。
