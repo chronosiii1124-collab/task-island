@@ -7,6 +7,8 @@
     <Nullable>enable</Nullable>
     <Version>2.7.0</Version>
     <FileVersion>2.7.0.55</FileVersion>
+    <!-- A tag checkout and its source ZIP must have the same version metadata. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Company>LWQ</Company>
     <Authors>LWQ</Authors>
     <Copyright>© 2026 LWQ</Copyright>
