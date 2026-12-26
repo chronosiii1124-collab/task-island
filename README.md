@@ -2,17 +2,26 @@
 
 在桌面悬浮条里查看 AI 任务进度、待确认事项和完成提醒，点击任务尝试回到原对话。用量中心支持 Codex 和 Orca 的本地 Token 统计。
 
-![任务岛悬浮条，模拟任务演示](docs/running.jpg)
+鼠标悬停展开列表，单击固定，再次单击收起。任务完成时，绿色对勾会跟着提醒出现。需要你确认的任务会保留橙色提示。打开系统的减弱动态效果选项后，面板直接切换。
+
+<p align="center">
+  <img src="docs/island-expanded.png" width="408" alt="macOS 展开任务列表，显示进行中、已完成和待处理的模拟任务">
+  <img src="docs/island-completed.png" width="360" alt="macOS 完成提醒，显示模拟任务名称和耗时">
+</p>
+
+*图为 macOS 预览版的模拟任务。*
 
 ## 下载双平台预览版
 
 | 系统 | 安装包 | 使用方法 |
 | --- | --- | --- |
-| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.5.2 · 构建 51](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/TaskIsland-2.5.2-macOS-universal-b51.zip) | 解压，将任务岛.app 放入应用程序目录 |
-| Windows x64 | [Windows 2.6.2 · 构建 54](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/TaskIsland-2.6.2-Windows-x64-b54.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
-| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
+| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.6.0 · 构建 52](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/TaskIsland-2.6.0-macOS-universal-b52.zip) | 解压，将任务岛.app 放入应用程序目录 |
+| Windows x64 | [Windows 2.7.0 · 构建 55](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/TaskIsland-2.7.0-Windows-x64-b55.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
+| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
 
-[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.5.2-win2.6.2-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.5.2-win2.6.2-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md)
+[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.6.0-win2.7.0-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.0-win2.7.0-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md) · [历史版本](https://github.com/chronosiii1124-collab/task-island/releases)
+
+升级前请正常退出旧版，保留原应用或解压目录。已配置的来源和设置会沿用。
 
 Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名，尚未完成 Windows 真机验收。系统可能拦截打开。请保留系统安全保护。Windows ARM、32 位 Windows 和 Linux 暂无安装包。
 

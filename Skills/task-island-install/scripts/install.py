@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import mmap
 import platform
 import shutil
 import struct
@@ -55,10 +56,21 @@ def main():
     mac=system=="macOS"
     dest=(Path.home()/"Applications"/"任务岛.app" if mac else
           Path(os.environ["LOCALAPPDATA"])/"Programs"/"TaskIsland"/spec["version"])
-    print(system,spec["file"],dest,"existing" if dest.exists() else "new")
+    locations=[dest]
+    if mac:
+        locations.append(Path("/Applications/任务岛.app"))
+    existing=[path for path in locations if path.exists() or path.is_symlink()]
+    print(system,spec["file"],"build",spec["build"])
+    if existing:
+        for path in existing: print("Existing installation:",path)
+    else:
+        print("Target:",dest)
+    if not mac and dest.parent.is_dir():
+        for other in sorted(dest.parent.glob("*/TaskIsland.exe")):
+            if other.parent!=dest: print("Other installation retained:",other.parent)
     if action=="check":return
     if action=="install":
-        if dest.exists() or dest.is_symlink() or (mac and Path("/Applications/任务岛.app").exists()):
+        if existing:
             raise SystemExit("Existing installation retained. Inspect it before upgrading.")
         dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent if action=="install" else None) as tmp:
@@ -70,7 +82,9 @@ def main():
             app=work/"任务岛.app"
             import plistlib
             with (app/"Contents/Info.plist").open("rb") as f: info=plistlib.load(f)
-            if info["CFBundleIdentifier"]!="local.taskisland.mac.pilot" or info["CFBundleShortVersionString"]!=spec["version"]:
+            if (info.get("CFBundleIdentifier")!="local.taskisland.mac.pilot" or
+                info.get("CFBundleShortVersionString")!=spec["version"] or
+                info.get("CFBundleVersion")!=str(spec["build"])):
                 raise SystemExit("Wrong application")
             subprocess.run(["/usr/bin/codesign","--verify","--deep","--strict",app],check=True)
             if set(subprocess.check_output(["/usr/bin/lipo","-archs",app/"Contents/MacOS/TaskIsland"],text=True).split())!={"arm64","x86_64"}:raise SystemExit("Not universal")
@@ -82,11 +96,16 @@ def main():
                 z.extractall(work)
             app=work/path.stem
             exe=app/"TaskIsland.exe"
-            if len(list(app.glob("*.dll")))!=5:raise SystemExit("Missing runtime DLLs")
+            required={"D3DCompiler_47_cor3.dll","PenImc_cor3.dll","PresentationNative_cor3.dll",
+                      "vcruntime140_cor3.dll","wpfgfx_cor3.dll"}
+            if {p.name for p in app.glob("*.dll")}!=required:raise SystemExit("Wrong runtime DLLs")
             with exe.open("rb") as f:
                 f.seek(60)
                 f.seek(struct.unpack("<I",f.read(4))[0])
                 if f.read(6)!=b"PE\0\0\x64\x86":raise SystemExit("Not x64")
+                version=(spec["version"]+"."+str(spec["build"])).encode("utf-16le")
+                with mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as binary:
+                    if binary.find(version)<0:raise SystemExit("Wrong Windows build")
             if action=="install":
                 for entry in app.rglob("*"):
                     if entry.is_file():
