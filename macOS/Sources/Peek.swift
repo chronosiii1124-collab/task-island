@@ -73,13 +73,14 @@ private struct CompletionMark:View {
 }
 
 struct PeekPlan {
-    let groups:[ProgramGroup]
+    fileprivate(set) var groups:[ProgramGroup]
     let folded:Set<String>
     static let titleWidth:CGFloat=290
     static let dismissWidth:CGFloat=22
     static func titleWidth(for job:Job)->CGFloat {titleWidth - (job.canDismissPending ? dismissWidth : 0)}
     static let font=NSFont.systemFont(ofSize:11.5,weight:.medium)
     let repeated:Set<String>
+    private var tieBreak=[String:Int]()
     init(groups:[ProgramGroup],folded:Set<String>) {
         self.groups=groups
         self.folded=folded
@@ -87,11 +88,29 @@ struct PeekPlan {
         for group in groups {
             let titles=Dictionary(grouping:group.jobs,by:\.listTitle)
             for matches in titles.values where matches.count>1 {duplicates.formUnion(matches.map(\.id))}
+            guard group.name=="Orca" else {continue}
+            // A card can hide the project or truncate a long title. Keep its badge in the list too.
+            let cards=Dictionary(grouping:group.jobs,by:{$0.islandTitle.prefix(24)})
+            for matches in cards.values where matches.count>1 {duplicates.formUnion(matches.map(\.id))}
+            let marked=group.jobs.filter{duplicates.contains($0.id)}
+            for same in Dictionary(grouping:marked,by:\.code).values where same.count>1 {
+                for (i,row) in same.sorted(by:{$0.runKey<$1.runKey}).enumerated() {tieBreak[row.runKey]=i+1}
+            }
         }
         repeated=duplicates
     }
+    func badge(_ job:Job)->String? {
+        guard repeated.contains(job.id) else {return nil}
+        if let n=tieBreak[job.runKey] {return job.code+" · "+String(n)}
+        return job.program=="Muse" ? job.startClock : job.code
+    }
     func caption(_ job:Job)->String {
-        job.listTitle+(repeated.contains(job.id) ? "  "+(job.program=="Muse" ? job.startClock : job.code) : "")
+        let title=job.listTitle
+        guard let tag=badge(job) else {return title}
+        if job.program=="Orca" && title.contains(job.code) {
+            return title.replacingOccurrences(of:job.code,with:tag)
+        }
+        return title+"  "+tag
     }
     func height(for job:Job)->CGFloat {
         let bounds=(caption(job) as NSString).boundingRect(
@@ -218,7 +237,7 @@ struct PeekRow:View {
     var body:some View {
         HStack(spacing:0) {
             openTask
-            if job.canDismissPending {
+            if job.canDismissPending && !store.hasViewed(job) {
                 Button {store.dismissPending(job)} label:{
                     Image(systemName:"xmark.circle.fill")
                         .font(.system(size:13)).foregroundStyle(sub)
@@ -240,7 +259,7 @@ struct PeekRow:View {
                         .multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
                     if job.showsBar {ThinBar(percent:job.percent,color:tint)}
                 }.frame(width:PeekPlan.titleWidth(for:job),alignment:.leading)
-                Text(job.status).font(.system(size:11,weight:.medium)).foregroundStyle(tint)
+                Text(job.runningWithQuestion ? "进行中\n待确认" : job.status).multilineTextAlignment(.trailing).font(.system(size:11,weight:.medium)).foregroundStyle(tint)
                     .monospacedDigit().frame(width:46,alignment:.trailing)
             }.padding(.horizontal,7).frame(minHeight:rowHeight).contentShape(Rectangle())
         }.buttonStyle(IslandRowStyle(radius:7))
@@ -423,6 +442,7 @@ final class PetPanel:IslandPanel {
 // 选择与完成共用原有悬浮层。任务行和提示均单击跳转，不经过详情页。
 private extension Job {
     var shortProgram:String {
+        if id.hasPrefix("orca-agi-") {return "Orca · 反重力"}
         switch program {
         case "Antigravity":return "反重力"
         case "DeepSeek Harness":return "DeepSeek"
@@ -448,14 +468,15 @@ private extension Job {
 
 extension Store {
     var islandList:PeekPlan {
-        let plan=peekPlan
+        var plan=peekPlan
         guard let result=islandAnnouncement else {return plan}
         let groups=plan.groups.compactMap{ group -> ProgramGroup? in
             guard group.name==result.program else {return group}
             let rest=group.jobs.filter{$0.runKey != result.runKey}
             return rest.isEmpty ? nil : ProgramGroup(name:group.name,jobs:rest,state:group.state,bundle:group.bundle)
         }
-        return PeekPlan(groups:groups,folded:peekFolded)
+        plan.groups=groups // Keep disambiguators even when one row moves to the card.
+        return plan
     }
     var islandSize:CGSize {
         let resultHeight=islandAnnouncement?.toastHeight ?? (usageNotice != nil ? 54:0)
@@ -482,6 +503,9 @@ private struct IslandAnnouncement:View {
                     if job.phase == .done {CompletionMark()} else {
                     Image(systemName:job.needsInput ? "questionmark.circle.fill" : job.statusSymbol)
                         .foregroundStyle(job.phase.tint)
+                    }
+                    if job.program=="Orca",let badge=store.peekPlan.badge(job) {
+                        Text(badge).monospacedDigit().foregroundStyle(ink).fixedSize()
                     }
                     Text(job.needsInput ? job.shortProgram : job.islandProgram).foregroundStyle(sub).lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength:4)

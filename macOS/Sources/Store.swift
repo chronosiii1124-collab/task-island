@@ -30,7 +30,7 @@ final class Store:ObservableObject {
         for app in AIProgram.allCases {
             let enabled=sources(for:app).contains{$0.enabled}
             let rows=jobs.filter{$0.program==app.name}
-            let count=rows.filter{$0.phase == .running}.count
+            let count=rows.filter{$0.inProgress}.count
             let result=rows.filter{$0.phase.result}.count
             let probe=probes[app.name]
             let state=probe?.outcome?.text ?? (probe == nil ? "未启动":(probe?.sampling(now)==true ? "采样中":"未确认结束"))
@@ -141,7 +141,7 @@ final class Store:ObservableObject {
         publish()
         return matches.count
     }
-    var visibleJobs:[Job] {jobs.filter{!hasViewed($0)}}
+    var visibleJobs:[Job] {jobs.filter{$0.keepAfterRead || !hasViewed($0)}}
     private func reconcileCompletions() {
         if let note=transient,!jobs.contains(where:{$0.runKey==note.job.runKey && $0.phase==note.job.phase}) {transient=nil}
         // 在筛选、计数及通知之前处理。只收起同会话下一轮开始前已结束的旧结果。
@@ -511,13 +511,13 @@ final class Store:ObservableObject {
         }
     }
     func save(_ key:String,_ value:Bool){readStorage.set(value,forKey:key)}
-    var active:[Job]{jobs.filter{$0.phase == .running}}
+    var active:[Job]{jobs.filter{$0.inProgress}}
     var waiting:[Job]{visibleJobs.filter{[.failed,.waiting,.unknown].contains($0.phase)}}
-    var decisions:[Job]{visibleJobs.filter(\.needsInput)}
+    var decisions:[Job]{visibleJobs.filter{$0.needsInput && !hasViewed($0)}}
     var completed:[Job]{visibleJobs.filter{$0.phase == .done}}
     var filtered:[Job] {
         switch filter {
-        case 1:return scoped.filter{$0.phase == .running}
+        case 1:return scoped.filter{$0.inProgress}
         case 2:return scoped.filter{[Phase.waiting,.failed,.unknown].contains($0.phase)}
         case 3:return scoped.filter{$0.phase == .done}
         default:return scoped

@@ -203,7 +203,13 @@ struct UsageIndex {
         let hasEdges=index.has("thread_spawn_edges","parent_thread_id") && index.has("thread_spawn_edges","child_thread_id")
         let account=index.has("threads","creator_account_id") ? "t.creator_account_id":"NULL"
         let counter=index.has("threads","tokens_used") ? "t.tokens_used":"NULL"
-        let name=index.has("threads","name") ? "substr(t.name,1,90)":"NULL"
+        // An Orca prefix is not a validated name. Reject oversized or NUL-containing names
+        // here, before the bounded SQLite reader or the 56-character display abbreviation.
+        let name=index.has("threads","name") ? """
+          CASE WHEN t.originator='orca_desktop' THEN
+            CASE WHEN typeof(t.name)='text' AND length(t.name)<=120 AND instr(t.name,char(0))=0 THEN t.name END
+          ELSE substr(t.name,1,90) END
+          """:"NULL"
         let join=hasEdges ? "LEFT JOIN thread_spawn_edges e ON e.child_thread_id=t.id":""
         let parent=hasEdges ? "e.parent_thread_id":"NULL"
         // Bind a single JSON array to avoid SQLite's bind-variable limit on large indexes.
@@ -243,7 +249,8 @@ struct UsageIndex {
             if r[6].isEmpty {account="unverified-"+tid}
             else if let known=fingerprints[r[6]] {account=known}
             else {account=usageFingerprint("island-usage-v1/"+r[6]);fingerprints[r[6]]=account}
-            let title=r[7].range(of:#"(?i)password|secret|sk-|cookie|token|key|密钥|密码|https?://|[a-z0-9_-]{16,}|[\r\n]"#,options:.regularExpression)==nil ? String(r[7].prefix(56)):""
+            let invalidOrca=r[3]=="orca_desktop" && r[7].range(of:#"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\:@%?#]|\d{7,}|令牌|验证码"#,options:.regularExpression) != nil
+            let title=(!invalidOrca && r[7].range(of:#"(?i)password|secret|sk-|cookie|token|key|密钥|密码|https?://|[a-z0-9_-]{16,}|[\r\n]"#,options:.regularExpression)==nil) ? String(r[7].prefix(56)):""
             sources.append(UsageSource(thread:tid,folder:folder.id,project:folder.project,provider:r[3]=="orca_desktop" ? "Orca":"Codex",
                                       account:account,path:log,child:parent != nil || r[4].lowercased().contains("agent"),parentThread:parent,folderPath:folder.path,indexedTotal:Int(r[8]),title:title))
         }

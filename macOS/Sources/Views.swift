@@ -273,7 +273,7 @@ struct TaskList:View {
         let groups=query.isEmpty ? store.programGroups : ProgramGroup.collect(jobs:store.filtered.filter{TaskLookup.matches($0,query)},watches:[],states:[:],includeIdle:false)
 
         let scope=store.scoped
-        let counts=[scope.count,scope.filter{$0.phase == .running}.count,scope.filter{[Phase.failed,.waiting,.unknown].contains($0.phase)}.count,scope.filter{$0.phase == .done}.count]
+        let counts=[scope.count,scope.filter{$0.inProgress}.count,scope.filter{[Phase.failed,.waiting,.unknown].contains($0.phase)}.count,scope.filter{$0.phase == .done}.count]
         let allCollapsed=groups.allSatisfy{store.folded.contains($0.name)}
         VStack(spacing:0) {
             HStack(spacing:10) {
@@ -364,9 +364,9 @@ struct TaskRow:View {
             VStack(alignment:.leading,spacing:4){
                 HStack(alignment:.top,spacing:5){
                     Image(systemName:job.statusSymbol).foregroundStyle(color).font(.system(size:12,weight:.medium))
-                    Text(job.displayName).font(.system(size:12.5,weight:.semibold))
+                    Text(job.listTitle).font(.system(size:12.5,weight:.semibold))
                         .multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
-                        .frame(maxWidth:.infinity,alignment:.leading).help(job.displayName)
+                        .frame(maxWidth:.infinity,alignment:.leading).help(job.listTitle)
                     Text(job.status).font(.system(size:11,weight:.semibold)).monospacedDigit().foregroundStyle(color).fixedSize()
                     Color.clear.frame(width:17,height:15)
                 }

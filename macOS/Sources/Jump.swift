@@ -93,7 +93,7 @@ struct JobDetail:View {
         ScrollView {
             VStack(alignment:.leading,spacing:10){
                 VStack(alignment:.leading,spacing:8) {
-                    Text(job.displayName).font(.system(size:14,weight:.semibold)).textSelection(.enabled)
+                    Text(job.listTitle).font(.system(size:14,weight:.semibold)).textSelection(.enabled)
                     HStack {
                         Text(job.sourceCaption).foregroundStyle(sub)
                         Spacer()

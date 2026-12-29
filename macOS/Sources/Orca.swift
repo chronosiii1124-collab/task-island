@@ -5,17 +5,40 @@ import SQLite3
 import Security
 
 enum OrcaIndex {
+    // Validate before clipping, splitting, trimming line breaks or converting a C string.
+    // Reading with SQLite's byte count preserves embedded NULs. No rejected text is retained.
+    enum Name:Equatable {
+        case missing, placeholder, rejected, accepted(String)
+        var value:String? {if case .accepted(let text)=self {return text};return nil}
+        static func read(_ stmt:OpaquePointer,_ column:Int32,project:Bool=false)->Name {
+            let type=sqlite3_column_type(stmt,column)
+            if type==SQLITE_NULL {return .missing}
+            guard type==SQLITE_TEXT,let bytes=sqlite3_column_text(stmt,column) else {return .rejected}
+            let n=Int(sqlite3_column_bytes(stmt,column))
+            guard n<=480,let raw=String(bytes:UnsafeBufferPointer(start:bytes,count:n),encoding:.utf8) else {return .rejected}
+            if raw.allSatisfy({$0==" "}) {return .missing}
+            guard let safe=Job.islandName(raw,explicitProject:true) else {return .rejected}
+            // Neutral/numbered labels carry no name; a valid thread label can still replace them.
+            if !project && Job.isOrcaPlaceholder(safe) {return .placeholder}
+            return .accepted(safe)
+        }
+    }
     struct Session {
         let id:UUID
-        let title:String?
+        let name:Name
+        var title:String? {name.value}
         var project:String?
         var workspace:String?
+        var location:String?
+        var state:String?
+        var outcome:String?
+        var at:Double=0
     }
 
     // Query only local Codex handles in scope. After /clear the same tab may refer to
     // a different thread, so never follow historical handles or match by display name.
-    static func lookup(_ threads:Set<UUID>,home:URL) throws -> [UUID:Session] {
-        guard !threads.isEmpty else {return [:]}
+    static func lookup(_ threads:Set<UUID>,home:URL,gravity:Bool=false) throws -> [UUID:Session] {
+        guard gravity || !threads.isEmpty else {return [:]}
         let file=home.appendingPathComponent("Library/Application Support/orca/agent-session-domain.db")
         guard threads.count<=900,file.resolvingSymlinksInPath().path==file.standardizedFileURL.path else {throw SourceError.unavailable}
         var db:OpaquePointer?
@@ -23,9 +46,19 @@ enum OrcaIndex {
         guard sqlite3_open_v2(file.path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {throw SourceError.unavailable}
         sqlite3_busy_timeout(db,100)
         let slots=Array(repeating:"?",count:threads.count).joined(separator:",")
-        let sql="""
+        let sql=gravity ? """
+        SELECT session_id,json_extract(record_json,'$.providerHandleChain[#-1].handle.nativeId'),
+               json_extract(record_json,'$.conversationName'),json_extract(record_json,'$.location.workspaceId'),
+               json_extract(record_json,'$.lastTurn.state'),json_extract(record_json,'$.lastTurn.outcome'),
+               json_extract(record_json,'$.lastTurn.at')
+        FROM agent_session_records
+        WHERE json_valid(record_json) AND json_extract(record_json,'$.provider')='antigravity'
+          AND json_extract(record_json,'$.location.executionHostId')='local'
+          AND json_extract(record_json,'$.providerHandleChain[#-1].handle.agent')='antigravity'
+          AND (json_extract(record_json,'$.lastTurn.state')='open' OR json_extract(record_json,'$.updatedAt')>=?)
+        """ : """
         SELECT session_id,json_extract(record_json,'$.providerHandleChain[#-1].handle.threadId'),
-               substr(json_extract(record_json,'$.conversationName'),1,120),json_extract(record_json,'$.location.workspaceId')
+               json_extract(record_json,'$.conversationName'),json_extract(record_json,'$.location.workspaceId')
         FROM agent_session_records
         WHERE json_valid(record_json)
           AND json_extract(record_json,'$.provider')='codex'
@@ -34,8 +67,9 @@ enum OrcaIndex {
           AND lower(json_extract(record_json,'$.providerHandleChain[#-1].handle.threadId')) IN (\(slots))
         """
         var stmt:OpaquePointer?
-        guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil)==SQLITE_OK else {throw SourceError.unavailable}
+        guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil)==SQLITE_OK,let stmt else {throw SourceError.unavailable}
         defer {sqlite3_finalize(stmt)}
+        if gravity {sqlite3_bind_double(stmt,1,(Date().timeIntervalSince1970-86400)*1000)}
         for (i,thread) in threads.enumerated() {
             sqlite3_bind_text(stmt,Int32(i+1),thread.uuidString.lowercased(),-1,unsafeBitCast(-1,to:sqlite3_destructor_type.self))
         }
@@ -61,22 +95,25 @@ enum OrcaIndex {
             if rc==SQLITE_DONE {return result}
             guard rc==SQLITE_ROW else {throw SourceError.unavailable}
             func text(_ col:Int32)->String {sqlite3_column_text(stmt,col).map{String(cString:$0)} ?? ""}
-            guard let thread=UUID(uuidString:text(1)),threads.contains(thread) else {continue}
+            guard let thread=UUID(uuidString:text(1)),gravity || threads.contains(thread) else {continue}
             guard seen.insert(thread).inserted,let id=UUID(uuidString:text(0)) else {
                 result.removeValue(forKey:thread)
                 continue
             }
-            var session=Session(id:id,title:Job.safeConversationTitle(text(2)))
+            var session=Session(id:id,name:Name.read(stmt,2))
             let workspace=text(3)
+            if gravity {
+                session.location=workspace
+                session.state=text(4)
+                session.outcome=text(5)
+                session.at=sqlite3_column_double(stmt,6)/1000
+            }
             if let query,!workspace.isEmpty {
                 sqlite3_reset(query)
                 sqlite3_bind_text(query,1,workspace,-1,unsafeBitCast(-1,to:sqlite3_destructor_type.self))
                 if sqlite3_step(query)==SQLITE_ROW {
-                    func label(_ col:Int32)->String? {
-                        sqlite3_column_text(query,col).flatMap{Job.safeConversationTitle(String(cString:$0))}
-                    }
-                    session.workspace=label(0)
-                    session.project=label(1)
+                    session.workspace=Name.read(query,0).value
+                    session.project=Name.read(query,1,project:true).value
                 }
             }
             result[thread]=session
@@ -88,13 +125,13 @@ enum OrcaNavigation {
     // Orca 1.4.316 ships its local runtime client with the CLI. No chat deep link is
     // registered. Use the client's own local profile and never pass a pairing code.
     private static let reveal = #"""
-    const [root, id] = process.argv.slice(1);
+    const [root, id, provider] = process.argv.slice(1);
     const {RuntimeClient} = require(root + "/Resources/app.asar.unpacked/out/cli/runtime/client.js");
     const client = new RuntimeClient(process.env.HOME + "/Library/Application Support/orca", 2200, null, null);
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     (async () => {
         const r = (await client.call("agentSession.reveal", {sessionId:id})).result;
-        if (!r.ok || r.sessionId !== id || r.agent !== "codex" || !r.workspaceId) return 2;
+        if (!r.ok || r.sessionId !== id || r.agent !== provider || !r.workspaceId) return 2;
         // reveal alone can change the runtime snapshot while the desktop stays on
         // another workspace. Select the host window and its exact tab explicitly.
         const folder = r.workspaceId.startsWith("folder:");
@@ -137,16 +174,21 @@ enum OrcaNavigation {
         let apps=NSRunningApplication.runningApplications(withBundleIdentifier:AIProgram.orca.rawValue)
         guard apps.count==1,let app=apps.first,let url=app.bundleURL else {return .failed}
         let home=FileManager.default.homeDirectoryForCurrentUser
-        let session=await Task.detached(priority:.userInitiated) { () -> UUID? in
-            guard verified(url),let match=try? OrcaIndex.lookup([thread],home:home)[thread],
-                  expected==nil || expected==match.id else {return nil}
-            return match.id
+        let match=await Task.detached(priority:.userInitiated) { () -> (UUID,String)? in
+            guard verified(url) else {return nil}
+            if let entry=try? OrcaIndex.lookup([thread],home:home)[thread],expected==nil || expected==entry.id {
+                return (entry.id,"codex")
+            }
+            if let expected,let entry=try? OrcaIndex.lookup([],home:home,gravity:true)[thread],entry.id==expected {
+                return (entry.id,"antigravity")
+            }
+            return nil
         }.value
-        guard let session,!Task.isCancelled,!app.isTerminated else {return .failed}
+        guard let (session,provider)=match,!Task.isCancelled,!app.isTerminated else {return .failed}
         let root=url.appendingPathComponent("Contents")
         let task=Process()
         task.executableURL=root.appendingPathComponent("Helpers/Orca Agents.app/Contents/MacOS/Orca Agents")
-        task.arguments=["-e",reveal,root.path,session.uuidString.lowercased()]
+        task.arguments=["-e",reveal,root.path,session.uuidString.lowercased(),provider]
         task.environment=["HOME":home.path,"PATH":"/usr/bin:/bin"]
         task.currentDirectoryURL=root
         task.standardInput=FileHandle.nullDevice

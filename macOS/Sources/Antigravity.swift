@@ -11,6 +11,45 @@ final class LocalTurns {
     private let codex:CodexTurns
     private let orca:CodexTurns
     private let recent:Double
+    private var orcaGravity=[UUID:Job]()
+    private var gravityScope:Set<String>?
+    private func collectGravity(scope:Set<String>?,root:URL?,paused:Set<String>,now:Double,cutoff:Double,into sample:inout Sample) throws {
+        let key=Set((scope ?? []).map{"path:"+$0}+paused.map{"paused:"+$0}+["root:"+(root?.path ?? ""),"all:"+String(scope==nil)])
+        if key != gravityScope {orcaGravity.removeAll();gravityScope=key}
+        let records=try OrcaIndex.lookup([],home:home,gravity:true)
+        var next=[UUID:Job]()
+        for (native,r) in records {
+            let path=r.location?.components(separatedBy:"::").dropFirst().first ?? ""
+            guard scope==nil || scope!.contains(path) || (root.map{CodexTurns.inWorkspace(path,root:$0,paused:paused)} ?? false) else {continue}
+            guard r.at>0,r.at<=now+5 else {continue}
+            var job:Job
+            if r.state=="open" {
+                job=Job(id:"orca-agi-"+native.uuidString.lowercased(),source:"Orca",title:"反重力对话",phase:.running,start:r.at,updated:r.at,origin:native,orcaSession:r.id)
+            } else {
+                // Only close observed turns. Never import historical results as new alerts.
+                guard r.state=="settled",var prior=orcaGravity[native],prior.orcaSession==r.id,prior.start<=r.at else {continue}
+                if !prior.phase.result {
+                    switch r.outcome {
+                    case "success":prior.phase = .done
+                    case "cancellation":prior.phase = .stopped
+                    case "failure","error":prior.phase = .failed
+                    default:prior.phase = .unknown
+                    }
+                    prior.updated=now
+                }
+                guard prior.updated>=cutoff else {continue}
+                job=prior
+            }
+            job.orcaTitleRejected=r.name == .rejected ? true:nil
+            job.orcaProject=r.project
+            job.orcaWorkspace=r.workspace
+            job.title=r.workspace ?? "反重力对话"
+            job.conversationTitle=r.title // Local only. Keep job.title and the remote board unchanged.
+            next[native]=job
+        }
+        orcaGravity=next
+        sample.jobs+=next.values
+    }
     private var cache=[URL:CachedSession]()
     private var cacheScope:Set<String>?
     private var runningAntigravity=Set<String>()
@@ -49,14 +88,14 @@ final class LocalTurns {
                     sample.jobs.removeAll{$0.id.hasPrefix("hub-") && $0.program==app.name}
                 }
                 if app == .codex {codex.reset()}
-                if app == .orca {orca.reset()}
+                if app == .orca {orca.reset();orcaGravity.removeAll()}
                 if app == .dsh {cache.removeAll()}
                 if app == .antigravity {runningAntigravity.removeAll();pendingAntigravity.removeAll()}
                 continue
             }
             if sources.contains(where:{$0.usesControls}) {
                 if app == .codex {codex.reset()}
-                if app == .orca {orca.reset()}
+                if app == .orca {orca.reset();orcaGravity.removeAll()}
                 continue
             }
             // 指定软件目录只替换它自己的本地会话范围，不切换其他软件。
@@ -109,6 +148,17 @@ final class LocalTurns {
                     state="已连接 · 自动跟进本地会话"
                 }
                 if app == .orca {
+                    let tree=scope?.contains(workspace.path)==true && workspace.path != "/" && sources.contains{$0.includeRootThreads != false && $0.includeNestedThreads == true}
+                    let paused=Set(watches.filter{$0.kind == .project && !$0.enabled}.map(\.name))
+                    do {
+                        try collectGravity(scope:scope,root:tree ? workspace:nil,paused:paused,now:now,cutoff:cutoff,into:&sample)
+                    } catch {
+                        for var row in orcaGravity.values where !row.phase.result {
+                            row.phase = .unknown
+                            sample.jobs.append(row)
+                        }
+                        state+=" · 反重力状态不可读"
+                    }
                     for source in sources {sample.aiStates[source.id]=state}
                     continue
                 }
@@ -130,6 +180,8 @@ final class LocalTurns {
             }
             for source in sources {sample.aiStates[source.id]=state}
         }
+        let embedded=Set(sample.jobs.filter{$0.id.hasPrefix("orca-agi-")}.compactMap(\.origin))
+        sample.jobs.removeAll{row in row.id.hasPrefix("agi-") && row.conversationID.map{embedded.contains($0)}==true}
     }
 
     private func antigravity(allowed:Set<String>?,now:Double,cutoff:Double) throws -> [Job] {

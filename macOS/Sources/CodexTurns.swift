@@ -254,7 +254,7 @@ final class CodexTurns {
                     links.isEmpty ? nil : "t.id IN ("+list(links.count)+")",
                     prefix==nil ? nil : "instr(t.cwd,?)=1"].compactMap{$0}.joined(separator:" OR ")
         let sql="""
-        SELECT t.id, t.rollout_path, substr(t.name,1,120),
+        SELECT t.id, t.rollout_path, \(orca ? "t.name" : "substr(t.name,1,120)"),
                \(receipts ? "r.last_published_turn,r.first_unread_turn IS NULL" : "NULL,0"),t.cwd,
                \(hasModel ? "CASE WHEN length(t.model)<=48 THEN t.model END" : "NULL")
         FROM threads t \(receipts ? "LEFT JOIN thread_read_receipts r ON t.id=r.thread_id" : "")
@@ -263,7 +263,7 @@ final class CodexTurns {
         ORDER BY t.updated_at DESC LIMIT 65
         """
         var stmt:OpaquePointer?
-        guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil)==SQLITE_OK else {throw IndexError()}
+        guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil)==SQLITE_OK,let stmt else {throw IndexError()}
         defer {sqlite3_finalize(stmt)}
         sqlite3_bind_text(stmt,1,orca ? "orca_desktop" : "Codex Desktop",-1,unsafeBitCast(-1,to:sqlite3_destructor_type.self))
         sqlite3_bind_double(stmt,2,now-86400)
@@ -272,6 +272,7 @@ final class CodexTurns {
         }
         func text(_ i:Int32)->String {sqlite3_column_text(stmt,i).map{String(cString:$0)} ?? ""}
         var rows=[(UUID,URL,String,UUID?,String?,String?)]()
+        var orcaNames=[UUID:OrcaIndex.Name]()
         while true {
             let rc=sqlite3_step(stmt)
             if rc==SQLITE_DONE {break}
@@ -285,19 +286,31 @@ final class CodexTurns {
             let seen=sqlite3_column_int(stmt,4)==1 ? UUID(uuidString:text(3)) : nil
             let project=scope.contains(cwd) || !links.contains(text(0)) ?
                 Job.folderProject(cwd,workspace:workspace,home:directory.deletingLastPathComponent(),tree:!allProjects && !scope.contains(cwd)) : nil
-            rows.append((thread,URL(fileURLWithPath:text(1)),text(2),seen,Job.displayModel(text(6)),project))
+            if orca {orcaNames[thread]=OrcaIndex.Name.read(stmt,2)}
+            let name=orca ? (orcaNames[thread]?.value ?? "") : text(2)
+            rows.append((thread,URL(fileURLWithPath:text(1)),name,seen,Job.displayModel(text(6)),project))
         }
         let threads=Set(rows.map{$0.0})
         let bindings=orca ? (try? OrcaIndex.lookup(threads,home:directory.deletingLastPathComponent())) ?? [:] : [:]
         // 打卡可能先于日志或晚于上一轮。保留其原始线程号，禁止转去 Codex 桌面版。
-        var titles=[UUID:String]()
+        var titles=[UUID:String](),rejectedTitles=Set<UUID>()
         for row in rows {
-            titles[row.0]=bindings[row.0]?.title ?? Job.safeConversationTitle(row.2)
+            guard orca else {titles[row.0]=Job.safeConversationTitle(row.2);continue}
+            let session=bindings[row.0]?.name ?? .missing
+            // A rejected session name can have a derived thread alias. Only a missing
+            // or generic session may use the thread. An independently named session takes priority.
+            let thread=orcaNames[row.0] ?? .missing
+            if session == .rejected || thread == .rejected {rejectedTitles.insert(row.0)}
+            titles[row.0]=(session == .missing || session == .placeholder ? thread:session).value
         }
         for i in sample.jobs.indices where sample.jobs[i].id.hasPrefix("hub-") {
             guard let thread=sample.jobs[i].origin,threads.contains(thread) else {continue}
             sample.jobs[i].conversationTitle=titles[thread]
             if orca {
+                if rejectedTitles.contains(thread) {
+                    sample.jobs[i].orcaTitleRejected=true
+                    sample.jobs[i].localName=nil
+                }
                 sample.jobs[i].programName="Orca"
                 sample.jobs[i].orcaSession=bindings[thread]?.id
                 sample.jobs[i].orcaProject=bindings[thread]?.project
@@ -334,7 +347,16 @@ final class CodexTurns {
             let latest=overlap.max{$0.start<$1.start}
             let read=seen==start.turn && last.phase.result
             let binding=bindings[thread]
-            let title=latest?.localName ?? binding?.title.flatMap(Job.brief) ?? Job.brief(name) ?? (orca ? "Orca 对话" : "Codex 对话")
+            let rejected=rejectedTitles.contains(thread)
+            // Never derive a title or a phone label from rejected raw text or a linked brief.
+            let title:String
+            if orca {
+                // A local replacement for a generic tab must not expose a new thread name to phones.
+                let shared=binding?.name == .placeholder ? nil:titles[thread]
+                title=rejected ? "Orca 对话" : (latest?.localName ?? shared.flatMap(Job.brief) ?? "Orca 对话")
+            } else {
+                title=latest?.localName ?? Job.brief(name) ?? "Codex 对话"
+            }
             var job=Job(id:(orca ? "orca-turn-" : "codex-turn-")+start.turn.uuidString.lowercased(),source:orca ? "Orca" : "Codex",
                         title:title,phase:last.phase,start:start.at,updated:last.at,origin:thread,
                         navigationHash:Job.titleHash(name))
@@ -344,10 +366,12 @@ final class CodexTurns {
             job.orcaSession=binding?.id
             job.orcaProject=binding?.project
             job.orcaWorkspace=binding?.workspace
+            if rejected {job.orcaTitleRejected=true}
             job.conversationTitle=titles[thread]
             job.readAtSource=read
             job.modelName=model
             job.questionAt=question?.at
+            job.asyncQuestion=question?.asynchronous
             turns.append(job)
             matched.formUnion(overlap.map(\.id))
         }

@@ -37,19 +37,51 @@ struct Job: Identifiable, Equatable, Codable {
     var readAtSource:Bool? = nil
     var modelName:String? = nil
     var questionAt:Double? = nil
+    var asyncQuestion:Bool? = nil
+    var runningWithQuestion:Bool {needsInput && asyncQuestion == true}
+    var inProgress:Bool {phase == .running || runningWithQuestion}
+    var keepAfterRead:Bool {needsInput && (turnApp == .orca || turnApp == .codex)}
     // Keep the project identity separate from navigation, progress and conversation titles.
     var nativeProject:String? = nil
     // Orca 的标签页编号与本地 Codex 线程编号不同。只在本机定位时使用。
     var orcaSession:UUID? = nil
     var orcaProject:String? = nil
     var orcaWorkspace:String? = nil
+    // Missing permits an independent task label. Rejected must never recover its own summary.
+    var orcaTitleRejected:Bool? = nil
+    // Only affects the local island. Never infer a bot, dispatch or destination from a label.
+    private var orcaIslandJob:Bool {
+        turnApp == .orca || (program=="Orca" && (id.hasPrefix("orca-agi-") || id.hasPrefix("hub-")))
+    }
+    static func isOrcaPlaceholder(_ name:String)->Bool {
+        name.range(of:#"(?i)^(bot[\p{Pd}_ ]*\p{Nd}+|未命名对话|新对话|Orca 对话|Codex 对话|反重力对话|New Chat|Untitled)$"#,options:.regularExpression) != nil
+    }
+    static func islandName(_ raw:String?,explicitProject:Bool=false)->String? {
+        guard let raw,raw.unicodeScalars.count<=120,raw.rangeOfCharacter(from:.newlines)==nil,
+              let name=safeConversationTitle(raw),shortIdentity(raw) != nil,
+              name.range(of:#"\d{7,}|[\p{Cf}\p{Zl}\p{Zp}]"#,options:.regularExpression)==nil else {return nil}
+        // Keep an explicitly registered project, even if its name resembles a folder alias.
+        if !explicitProject && isOrcaPlaceholder(name) {return nil}
+        return name
+    }
+    private var orcaLabels:(context:String,subject:String) {
+        let project=Self.islandName(orcaProject,explicitProject:true)
+                    ?? Self.islandName(id.hasPrefix("hub-") ? title : nativeProject)
+        let space=Self.islandName(orcaWorkspace)
+        // An unsafe full title must not reappear as a shortened displayName.
+        let mayUseSummary=conversationTitle==nil && orcaTitleRejected != true
+        let chat=Self.islandName(conversationTitle) ?? (mayUseSummary ? Self.islandName(displayName):nil)
+        let context=project ?? (chat != nil && chat != space ? space:nil) ?? "Orca"
+        let subject=[chat,space].compactMap{$0}.first{$0 != context} ?? "对话 "+code
+        return (context,subject)
+    }
     var listTitle:String {
         guard program=="Orca" else {return displayName}
-        let project=orcaProject ?? phoneProject ?? "Orca"
-        let chat=orcaWorkspace ?? "未命名对话"
-        return project+" · "+chat
+        guard orcaIslandJob else {return Self.islandName(displayName) ?? "Orca · 任务 "+code}
+        let names=orcaLabels
+        return String(names.context.prefix(24))+" · "+String(names.subject.prefix(24))+(id.hasPrefix("orca-agi-") ? " · 反重力":"")
     }
-    // 只供本机完成弹卡显示，列表、手机、跳转和去重继续沿用原来的字段。
+    // Local conversation metadata only. The phone and navigation use their own fields.
     var conversationTitle:String? = nil
 
     static func shortIdentity(_ raw:String?) -> String? {
@@ -62,8 +94,22 @@ struct Job: Identifiable, Equatable, Codable {
         return brief(name)
     }
     var phoneProject:String? {
-        let name=id.hasPrefix("hub-") ? title : nativeProject
-        return Self.shortIdentity(name == "任务桌宠" ? "任务岛" : name)
+        let hub=id.hasPrefix("hub-")
+        let raw=hub ? title : nativeProject
+        guard let name=raw,let old=Self.shortIdentity(name == "任务桌宠" ? "任务岛" : name) else {return nil}
+        // Never forward bare numbered bot folders, even when a standalone collector saw the folder.
+        guard old.range(of:#"(?i)^bot[\p{Pd}_ ]*\p{Nd}+$"#,options:.regularExpression)==nil else {return nil}
+        guard program=="Orca" || turnApp == .orca else {return old}
+        // Only suppress an existing phone label. Never substitute a workspace, chat, bot or new repo name.
+        // A hub title comes from the explicitly watched project. For a native turn require
+        // an unambiguous session and agreement between the old project label and registered repo.
+        guard orcaTitleRejected != true,hub || (id.hasPrefix("orca-turn-") && orcaSession != nil && orcaProject==name),
+              name != conversationTitle, name != localName, hub || name != title,
+              old==name || name=="任务桌宠", Self.islandName(name) != nil,
+              name.range(of:#"^[\p{L}\p{M}0-9 _-]{1,24}$"#,options:.regularExpression) != nil,
+              name.filter(\.isNumber).count<5,
+              name.range(of:#"(?i)^(bots?|orca)($|[ _0-9-])|^(sk[-_]|spt_|uid_)|手机号|身份证|银行卡|口令|私钥|授权码|助记词|passwd|credential|bearer"#,options:.regularExpression)==nil else {return nil}
+        return old
     }
     var phoneApp:String? {
         switch turnApp {
@@ -131,6 +177,10 @@ struct Job: Identifiable, Equatable, Codable {
     }
     var program:String { ProgramName.normalize(programName ?? source) }
     var islandTitle:String {
+        if orcaIslandJob {
+            let subject=Self.islandName(conversationTitle) ?? orcaLabels.subject
+            return phase == .done ? subject : String(subject.prefix(24))
+        }
         if phase == .done,let conversationTitle {return conversationTitle}
         if program=="Muse" && displayName.hasPrefix("对话 · ") {return "Muse 对话 · "+startClock}
         return displayName
@@ -151,7 +201,7 @@ struct Job: Identifiable, Equatable, Codable {
         return String(format:"%02d:%02d:%02d",parts.hour ?? 0,parts.minute ?? 0,parts.second ?? 0)
     }
     var sourceCaption:String {
-        program=="Muse" ? "Muse · "+startClock : displaySource+"  "+code
+        program=="Muse" ? "Muse · "+startClock : (program=="Orca" ? "Orca" : displaySource)+"  "+code
     }
     var turnApp:AIProgram? {
         if id.hasPrefix("orca-turn-") || orcaSession != nil {return .orca}
@@ -166,6 +216,7 @@ struct Job: Identifiable, Equatable, Codable {
     var canDismissPending:Bool {phase == .waiting || phase == .unknown}
     var phaseLabel:String {
         if phase == .unknown && (turnApp == .codex || turnApp == .orca) {return "待确认"}
+        if runningWithQuestion {return "进行中 · 待确认"}
         if needsInput {return turnApp == .codex ? "等你选择" : "等你确认"}
         return isConversation && phase == .done ? "本轮结束" : phase.text
     }
@@ -196,7 +247,7 @@ struct Job: Identifiable, Equatable, Codable {
     }
 
     func duration(at now: Double) -> String {
-        let seconds = max(0, Int((phase == .running ? now : updated) - start))
+        let seconds = max(0, Int((inProgress ? now : updated) - start))
         if seconds >= 3600 { return "\(seconds / 3600) 小时 \(seconds % 3600 / 60) 分" }
         if seconds >= 60 { return "\(seconds / 60) 分 \(seconds % 60) 秒" }
         return "\(seconds) 秒"
@@ -370,7 +421,7 @@ struct ProgramGroup:Identifiable {
     let state:String?
     let bundle:String?
     var id:String {name}
-    var running:Int {jobs.filter{$0.phase == .running}.count}
+    var running:Int {jobs.filter{$0.inProgress}.count}
     var waiting:Int {jobs.filter{[Phase.waiting,.failed,.unknown].contains($0.phase)}.count}
     var done:Int {jobs.filter{$0.phase == .done}.count}
     var rank:Int {jobs.contains(where:\.needsInput) ? -1 : running>0 ? 0 : waiting>0 ? 1 : jobs.isEmpty ? 3 : 2}

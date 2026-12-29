@@ -22,8 +22,8 @@ func usageLabel(_ raw:Any?)->String? {
 enum UsageZone:String,CaseIterable,Codable {
     case personal,groupa,groupb
     var title:String {switch self {case .personal:return "通用";case .groupa:return "分区A";case .groupb:return "分区B"}}
-    static let groupaWords=["分区A","甲组","A组项目","groupa"]
-    static let groupbWords=["分区B","乙组","groupb"]
+    static let groupaWords=["分区A","甲组","A组项目","groupa"].map{$0.lowercased()}
+    static let groupbWords=["分区B","乙组","groupb"].map{$0.lowercased()}
     // Only constant expressions are interpolated. Scope is enforced before any session row is fetched.
     var discoveryPredicate:String {
         func contains(_ words:[String])->String {

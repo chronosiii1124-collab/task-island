@@ -8,16 +8,21 @@ struct UsageTitles {
     private var last=0.0
     private var known=Set<String>()
     private var labels=[String:String]()
+    private var rejected=Set<String>()
     private var checkins=[String:String]()
     mutating func attach(to data:inout UsageSnapshot,folders:[UsageFolder],home:URL,now:Double) {
         let threads=Set(data.tasks.values.filter{$0.provider=="Orca"}.map(\.turn.thread))
         if known != threads || now-last>=90 || now<last {
-            known=threads;last=now;labels.removeAll();checkins.removeAll()
+            known=threads;last=now;labels.removeAll();rejected.removeAll();checkins.removeAll()
             let ids=threads.compactMap(UUID.init(uuidString:))
             for offset in stride(from:0,to:ids.count,by:800) {
                 let batch=Set(ids[offset..<min(ids.count,offset+800)])
                 if let names=try? OrcaIndex.lookup(batch,home:home) {
-                    for (id,entry) in names {labels[id.uuidString.lowercased()]=entry.title}
+                    for (id,entry) in names {
+                        let key=id.uuidString.lowercased()
+                        if entry.name == .rejected {rejected.insert(key)}
+                        labels[key]=entry.title
+                    }
                 }
             }
             let workspace=home.appendingPathComponent("Projects")
@@ -53,7 +58,10 @@ struct UsageTitles {
     private func apply(_ data:inout UsageSnapshot) {
         for id in Array(data.tasks.keys) {
             guard let row=data.tasks[id] else{continue}
-            if let name=checkins[id] {
+            if row.provider=="Orca",rejected.contains(row.turn.thread) {
+                let suffix=row.title.range(of:" · 第",options:.backwards).map{String(row.title[$0.lowerBound...])} ?? ""
+                data.tasks[id]?.title=row.project+suffix
+            } else if let name=checkins[id] {
                 data.tasks[id]?.title=name
             } else if let label=labels[row.turn.thread],let suffix=row.title.range(of:" · 第",options:.backwards) {
                 data.tasks[id]?.title=label+String(row.title[suffix.lowerBound...])

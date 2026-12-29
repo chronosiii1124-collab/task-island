@@ -155,7 +155,7 @@ struct Wave:View {
 
 extension Job {
     func clock(_ now:Double)->String{
-        let s=max(0,Int((phase == .running ? now : updated)-start))
+        let s=max(0,Int((inProgress ? now : updated)-start))
         if s>=3600 {return String(format:"%d:%02d:%02d",s/3600,s/60%60,s%60)}
         return String(format:"%02d:%02d",s/60,s%60)
     }
@@ -196,6 +196,10 @@ struct PetStrip:View {
         if let hint=store.navigationHint {return hint}
         func count(_ value:Int,_ state:String)->String {
             (value>99 ? "99+" : String(value))+" 项"+state
+        }
+        if store.visibleJobs.contains(where:{$0.runningWithQuestion}),store.transient?.job.phase.result != true {
+            let pending=store.visibleJobs.filter(\.needsInput).count
+            return "\(store.active.count) 进行中 · \(pending) 待确认"
         }
         if let choice=decision {
             if store.decisions.count>1 {return count(store.decisions.count,"等你确认")}

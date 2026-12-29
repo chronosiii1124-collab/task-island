@@ -325,13 +325,13 @@ if CommandLine.arguments.contains("--check-ai") {
     let rows=sample.jobs.filter{job in
         if job.readAtSource==true || superseded.contains(job.runKey) {return false}
         let key=job.phase == .done ? job.id : job.phase.rawValue+"/"+job.id
-        return job.phase == .running || (read[job.openedKey]==nil && (!job.phase.result || read[key] != job.resultStamp))
+        return job.phase == .running || job.keepAfterRead || (read[job.openedKey]==nil && (!job.phase.result || read[key] != job.resultStamp))
     }
     for app in AIProgram.allCases {
         let items=rows.filter{$0.program==app.name}
         let source=sources.first{$0.enabled && AIProgram.identify($0.bundleID)==app}
         print(app.name,source.flatMap{sample.aiStates[$0.id]} ?? "未单独启用",
-              "可见",items.count,"进行中",items.filter{$0.phase == .running}.count,
+              "可见",items.count,"进行中",items.filter{$0.inProgress}.count,
               "待处理",items.filter{[Phase.waiting,.failed,.unknown].contains($0.phase)}.count,
               "待选择",items.filter(\.needsInput).count,
               "结束",items.filter{$0.phase == .done}.count)

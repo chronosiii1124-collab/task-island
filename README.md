@@ -21,15 +21,15 @@
 
 | 系统 | 安装包 | 使用方法 |
 | --- | --- | --- |
-| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.6.1 · 构建 53](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/TaskIsland-2.6.1-macOS-universal-b53.zip) | 解压，将任务岛.app 放入应用程序目录 |
+| macOS 14 及以上 · Apple 芯片和 Intel | [Mac 2.6.4 · 构建 56](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.6.4-macos-preview.1/TaskIsland-2.6.4-macOS-universal-b56.zip) | 解压，将任务岛.app 放入应用程序目录 |
 | Windows x64 | [Windows 2.8.0 · 构建 56](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/TaskIsland-2.8.0-Windows-x64-b56.zip) | 完整解压到新目录，保留 5 个 DLL，双击 TaskIsland.exe |
-| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
+| AI Agent | [跨平台安装 Skill](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.6.4-macos-preview.1/task-island-install.zip) | 解压后按 SKILL.md 自动选择一个平台 |
 
-[发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.6.1-win2.8.0-1) · [SHA-256 校验值](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md) · [历史版本](https://github.com/chronosiii1124-collab/task-island/releases)
+[Mac 发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/v2.6.4-macos-preview.1) · [Mac 与安装 Skill 的 SHA-256](https://github.com/chronosiii1124-collab/task-island/releases/download/v2.6.4-macos-preview.1/SHA256SUMS.txt) · [Windows 发布说明](https://github.com/chronosiii1124-collab/task-island/releases/tag/dual-preview-mac2.6.1-win2.8.0-1) · [Windows 的 SHA-256](https://github.com/chronosiii1124-collab/task-island/releases/download/dual-preview-mac2.6.1-win2.8.0-1/SHA256SUMS.txt) · [隐私与权限](PRIVACY.md) · [历史版本](https://github.com/chronosiii1124-collab/task-island/releases)
 
 升级前请正常退出旧版，保留原应用或解压目录。已配置的来源和设置会沿用。
 
-Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名，尚未完成 Windows 真机验收。系统可能拦截打开。请保留系统安全保护。Windows ARM、32 位 Windows 和 Linux 暂无安装包。
+Mac 使用临时签名，未经 Apple 公证，本次预览包未通过 Gatekeeper 分发评估。Windows 程序没有代码签名，尚未完成 Windows 真机验收。系统可能拦截打开。请保留系统安全保护。Windows ARM、32 位 Windows 和 Linux 暂无安装包。
 
 ## 少切几次窗口
 
@@ -49,7 +49,7 @@ Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名�
   <img src="docs/island-completed.png" width="345" alt="Mac 完成提醒卡片">
 </p>
 
-**Mac 上的 Orca 对话**按「项目名 · 工作区名」显示。同一个项目开了几个对话时，可以在 Orca 里给工作区改名，例如「官网改版 · 首页导航」和「官网改版 · 手机适配」。匹配不到名称时显示「未命名对话」。
+**Mac 上的 Orca 对话**优先显示可用的聊天标题，例如「官网改版 · 首页导航」。在 Orca 里改名后，列表和提醒卡片会跟着更新。没有可用标题时，任务岛用工作区名或对话短号区分任务。多个同名任务可以看短号。
 
 ## 用量中心
 
@@ -76,6 +76,8 @@ Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名�
   <img src="docs/windows-phone.png" width="440" alt="Windows 连接手机页，提供四种连接方式">
   <img src="docs/iphone-sounds.png" width="295" alt="Mac 端为三种任务状态分别设置 iPhone 铃声">
 </p>
+
+Mac 上的 Bark 提醒选「软件和项目」时，无法确认 Orca 项目就只显示软件和状态。要隐藏名称，请选「仅编号」。
 
 在「连接手机」选择通道，按提示完成绑定。需要推送时，先在自己手机上测试，再打开自动提醒。**试听也会发送通知。** 局域网看板使用未加密的 HTTP，持有链接的人可能看到任务信息，用完请关闭。
 
@@ -118,7 +120,7 @@ Mac 使用临时签名，未经 Apple 公证。Windows 程序没有代码签名�
 | 软件 | Mac / Windows 任务识别 | 本地 Token 统计 | 使用提示 |
 | --- | --- | :---: | --- |
 | Codex | 本机会话 | ✓ | 可并行跟进多条对话。等待选择取决于可读的事件记录。 |
-| Orca | 由 Codex 处理的本地对话 | ✓ | Mac 按工作区匹配会话。切换项目后请核对跟踪范围。 |
+| Orca | 本地 Codex 对话，Mac 也可跟进内嵌反重力 | Codex | Mac 按本机会话编号定位。切换项目后请核对跟踪范围。 |
 | Antigravity（反重力） | 本地会话记录 | — | 可跟进运行和结束状态。 |
 | DeepSeek Harness | 本地任务记录 | — | 定位原对话时请先打开侧栏。 |
 | Muse | 窗口识别 | — | 需要可访问的窗口控件，无法可靠区分窗口里的不同项目。 |
